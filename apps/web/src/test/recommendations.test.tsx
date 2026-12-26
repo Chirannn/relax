@@ -67,4 +67,12 @@ describe('RELAX Phase 13 Offline Recommendations & Store', () => {
     store.hideTrack('loc-2');
     expect(useRecommendationStore.getState().madeForYou.some((m) => m.track.id === 'loc-2')).toBe(false);
   });
+
+  it('does not include random discovery songs when user has no taste signals', () => {
+    useLocalMusicStore.setState({ tracks: [] });
+    const store = useRecommendationStore.getState();
+    store.resetTasteProfile();
+    store.refreshRecommendations();
+    expect(useRecommendationStore.getState().dailyMixes).toEqual([]);
+  });
 });

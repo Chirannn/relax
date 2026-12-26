@@ -156,6 +156,9 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     statusNotice: null,
 
     selectTrack: (track) => {
+      void import('./useRecommendationStore').then((m) =>
+        m.useRecommendationStore.getState().recordTrackPlay(track)
+      );
       if (isYouTubeTrack(track)) {
         playbackController.engine.pause();
         const entry = playbackController.queue.playSelected(track);
@@ -181,6 +184,9 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     playCollection: (tracks, startIndex = 0) => {
       const target = tracks[startIndex] ?? tracks[0];
       if (!target) return;
+      void import('./useRecommendationStore').then((m) =>
+        m.useRecommendationStore.getState().recordTrackPlay(target)
+      );
       if (isYouTubeTrack(target)) {
         playbackController.engine.pause();
         const entry = playbackController.queue.playCollection(tracks, startIndex);

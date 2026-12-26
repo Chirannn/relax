@@ -131,6 +131,23 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
     }));
     persistFromState(get());
     emitLibraryEvent(exists ? 'TRACK_UNLIKED' : 'TRACK_LIKED');
+    void import('./useRecommendationStore').then((m) => {
+      const rec = m.useRecommendationStore.getState();
+      if (!exists) {
+        rec.recordEvent({
+          eventId: `ev-like-${track.id}-${Date.now()}`,
+          trackId: track.id,
+          artistNames: track.artists.map((a) => a.name),
+          genres: track.genre ? [track.genre] : [],
+          sourceType: track.sourceType,
+          eventType: 'TRACK_LIKED',
+          listenedMs: track.durationMs || 180000,
+          durationMs: track.durationMs || 180000,
+          timestamp: Date.now(),
+        });
+      }
+      rec.refreshRecommendations();
+    });
     return !exists;
   },
 

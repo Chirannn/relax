@@ -22,10 +22,30 @@ import { streamingApiClient } from './useStreamingStore';
 
 const PROFILE_KEY = 'relax.recommendation.profile.v1';
 const AUTOPLAY_KEY = 'relax.recommendation.autoplay.v1';
+const PLAYED_TRACKS_KEY = 'relax.recommendation.playedTracks.v1';
 
 const behaviorAnalyzer = new BehaviorAnalyzer();
 const hybridRanker = new HybridRanker();
 const mixGenerator = new MixAndRadioGenerator();
+
+function loadPlayedTracks(): Track[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(PLAYED_TRACKS_KEY);
+    return raw ? (JSON.parse(raw) as Track[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePlayedTracks(tracks: Track[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(PLAYED_TRACKS_KEY, JSON.stringify(tracks.slice(0, 60)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function loadProfile(): UserTasteProfile {
   if (typeof localStorage === 'undefined') return createEmptyTasteProfile();
@@ -53,12 +73,14 @@ function loadAutoplay(): boolean {
 
 interface RecommendationState {
   profile: UserTasteProfile;
+  playedTracks: Track[];
   autoplayEnabled: boolean;
   dailyMixes: DailyMixCollection[];
   weeklyDiscovery: RecommendationItem[];
   madeForYou: RecommendationItem[];
 
   recordEvent: (event: ListeningBehaviorEvent) => void;
+  recordTrackPlay: (track: Track) => void;
   refreshRecommendations: () => void;
   getSimilarTracks: (seed: Track, limit?: number) => Track[];
   setPersonalizationEnabled: (enabled: boolean) => void;
@@ -72,10 +94,30 @@ interface RecommendationState {
 
 export const useRecommendationStore = create<RecommendationState>((set, get) => ({
   profile: loadProfile(),
+  playedTracks: loadPlayedTracks(),
   autoplayEnabled: loadAutoplay(),
   dailyMixes: [],
   weeklyDiscovery: [],
   madeForYou: [],
+
+  recordTrackPlay: (track) => {
+    const existing = get().playedTracks.filter((t) => t.id !== track.id);
+    const updatedPlayed = [track, ...existing].slice(0, 60);
+    savePlayedTracks(updatedPlayed);
+    set({ playedTracks: updatedPlayed });
+    get().recordEvent({
+      eventId: `ev-play-${track.id}-${Date.now()}`,
+      trackId: track.id,
+      artistNames: track.artists.map((a) => a.name),
+      genres: track.genre ? [track.genre] : [],
+      sourceType: track.sourceType,
+      eventType: 'TRACK_COMPLETED',
+      listenedMs: Math.max(30000, track.durationMs || 180000),
+      durationMs: track.durationMs || 180000,
+      timestamp: Date.now(),
+    });
+    get().refreshRecommendations();
+  },
 
   recordEvent: (event) => {
     const next = behaviorAnalyzer.applyEvent(get().profile, event);
@@ -98,22 +140,47 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   refreshRecommendations: () => {
     const localPool = useLocalMusicStore.getState().tracks.map((t) => toSharedTrack(t));
     const likedPool = useLibraryStore.getState().likedTracks;
-    const discoveryPool = useDiscoveryStore
-      .getState()
-      .homeSections.flatMap((s) => s.tracks);
-
-    const poolMap = new Map<string, Track>();
-    for (const t of [...likedPool, ...localPool, ...discoveryPool]) {
-      if (!poolMap.has(t.id)) poolMap.set(t.id, t);
-    }
-    const pool = Array.from(poolMap.values());
-    const recentIds = new Set(playbackController.history.getEntries().map((e) => e.track.id));
+    const playedPool = get().playedTracks;
     const profile = get().profile;
 
-    if (!profile.personalizationEnabled) {
+    const hasUserSignals =
+      likedPool.length > 0 ||
+      playedPool.length > 0 ||
+      localPool.length > 0 ||
+      Object.keys(profile.artistAffinities).length > 0 ||
+      Object.keys(profile.genreAffinities).length > 0;
+
+    if (!profile.personalizationEnabled || !hasUserSignals) {
       set({ dailyMixes: [], weeklyDiscovery: [], madeForYou: [] });
       return;
     }
+
+    const affinityArtists = new Set(
+      Object.keys(profile.artistAffinities).map((a) => a.toLowerCase()),
+    );
+    const affinityGenres = new Set(
+      Object.keys(profile.genreAffinities).map((g) => g.toLowerCase()),
+    );
+    const discoveryPool = useDiscoveryStore
+      .getState()
+      .homeSections.flatMap((s) => s.tracks)
+      .filter((t) => {
+        const artistMatch = t.artists.some((a) => affinityArtists.has(a.name.toLowerCase()));
+        const genreMatch = Boolean(t.genre && affinityGenres.has(t.genre.toLowerCase()));
+        return artistMatch || genreMatch;
+      });
+
+    const poolMap = new Map<string, Track>();
+    for (const t of [...likedPool, ...playedPool, ...localPool, ...discoveryPool]) {
+      if (!poolMap.has(t.id)) poolMap.set(t.id, t);
+    }
+    const pool = Array.from(poolMap.values());
+    if (pool.length === 0) {
+      set({ dailyMixes: [], weeklyDiscovery: [], madeForYou: [] });
+      return;
+    }
+
+    const recentIds = new Set(playbackController.history.getEntries().map((e) => e.track.id));
 
     const madeForYou = hybridRanker.rankCandidates(pool, profile, {
       limit: 12,
@@ -195,7 +262,8 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   resetTasteProfile: () => {
     const empty = createEmptyTasteProfile();
     saveProfile(empty);
-    set({ profile: empty });
+    savePlayedTracks([]);
+    set({ profile: empty, playedTracks: [] });
     get().refreshRecommendations();
     void streamingApiClient.resetTasteProfile().catch(() => undefined);
   },

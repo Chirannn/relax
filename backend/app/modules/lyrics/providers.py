@@ -17,18 +17,18 @@ def clean_song_title_candidates(raw_title: str) -> list[str]:
     no_noise = YT_NOISE_RE.sub("", no_brackets).strip(" -–—|:,")
 
     candidates: list[str] = []
+    if " - " in no_noise:
+        parts = [p.strip() for p in no_noise.split(" - ") if p.strip()]
+        if len(parts) >= 2:
+            # Put the song title ("Vaathi Coming" in "Master - Vaathi Coming") first
+            for part in (parts[1], f"{parts[1]} {parts[0]}", parts[0]):
+                if part and part not in candidates:
+                    candidates.append(part)
+
     for cand in (no_noise, no_brackets, base):
         cleaned = re.sub(r"\s+", " ", cand).strip(" -–—|:,")
         if cleaned and cleaned not in candidates:
             candidates.append(cleaned)
-
-    if " - " in no_noise:
-        parts = [p.strip() for p in no_noise.split(" - ") if p.strip()]
-        if len(parts) >= 2:
-            # Often "Movie - Song Title" or "Artist - Song Title"
-            for part in (parts[1], parts[0], f"{parts[1]} {parts[0]}"):
-                if part and part not in candidates:
-                    candidates.append(part)
     return candidates[:5]
 
 
@@ -90,15 +90,20 @@ class LrclibProvider:
             results = await self.search_lyrics(candidate)
             usable = [r for r in results if r.synced_lyrics or r.plain_lyrics]
             if usable:
+                cand_l = candidate.lower()
                 usable.sort(
                     key=lambda r: (
+                        0 if cand_l in r.title.lower() else 1,
                         0 if r.synced_lyrics else 1,
                         abs((r.duration_ms or 0) - (duration_sec * 1000))
                         if (duration_sec and r.duration_ms)
                         else 0,
                     )
                 )
-                return usable[0]
+                if cand_l in usable[0].title.lower() or any(
+                    w in usable[0].title.lower() for w in cand_l.split() if len(w) > 3
+                ):
+                    return usable[0]
 
         # Final fallback: YouTube video closed captions / timed lyrics in native or English track
         if track_id and track_id.startswith("youtube:"):

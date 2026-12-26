@@ -14,7 +14,7 @@ export function YouTubeAudioHost() {
   return (
     <div
       aria-hidden="true"
-      className="fixed -left-[9999px] -top-[9999px] h-px w-px overflow-hidden opacity-0 pointer-events-none"
+      className="fixed bottom-0 right-0 h-0.5 w-0.5 overflow-hidden opacity-[0.01] pointer-events-none"
     >
       <div ref={hostRef} />
     </div>

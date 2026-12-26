@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
+  Check,
   ChevronDown,
   Clock,
   Compass,
+  Copy,
   Disc3,
   Download,
   FolderOpen,
@@ -17,12 +19,14 @@ import {
   Radio,
   Search,
   Settings,
+  Smartphone,
   User,
   Users,
 } from 'lucide-react';
 import {
-  Badge,
+  Button,
   IconButton,
+  Modal,
   SearchInput,
 } from '@relax/ui';
 import { catalogService } from '../../services/catalogService';
@@ -60,6 +64,12 @@ const LIBRARY_SHORTCUTS = [
   { path: '/settings', label: 'Settings', icon: Settings },
 ] as const;
 
+const SOURCE_FILTERS = [
+  { id: 'all', label: 'All Sources' },
+  { id: 'local', label: 'Local Only' },
+  { id: 'online', label: 'Online Only' },
+] as const;
+
 export function AppShell() {
   useKeyboardShortcuts();
   useMediaSession();
@@ -67,11 +77,20 @@ export function AppShell() {
   const navigate = useNavigate();
   const [quickSearch, setQuickSearch] = useState('');
   const [logoMenuOpen, setLogoMenuOpen] = useState(false);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const logoMenuRef = useRef<HTMLDivElement | null>(null);
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
 
   const {
     backendHealth,
     setBackendHealth,
+    sourceFilter,
+    setSourceFilter,
   } = useAppShellStore();
   const { status: authStatus, user: authUser, restoreSession } = useAuthStore();
 
@@ -98,6 +117,20 @@ export function AppShell() {
   }, [restoreSession]);
 
   useEffect(() => {
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     catalogService
       .getBackendHealth()
@@ -120,6 +153,34 @@ export function AppShell() {
     navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
   };
 
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // Ignore user-cancelled or unsupported prompt errors
+    } finally {
+      setInstallPrompt(null);
+      setDownloadModalOpen(false);
+      setLogoMenuOpen(false);
+    }
+  };
+
+  const handleCopyAppLink = async () => {
+    const url = typeof window !== 'undefined' ? window.location.origin : '';
+    if (!url) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setLinkCopied(false);
+    }
+  };
+
   const isNavActive = (path: string) =>
     path === '/' ? location.pathname === '/' : location.pathname === path;
 
@@ -128,8 +189,8 @@ export function AppShell() {
       <ScatteredBackdrop />
 
       {/* Top Search & Sign-In Header (Flexbox for Mobile & Desktop) */}
-      <header className="relative z-20 shrink-0 border-b border-relax-border bg-relax-bg/85 backdrop-blur-md px-3 sm:px-6 py-2.5">
-        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5">
+      <header className="relax-brushed-bar relative z-20 shrink-0 border-b border-white/[0.09] bg-[#070707]/90 backdrop-blur-xl px-3 sm:px-6 py-2.5">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-3">
           <div ref={logoMenuRef} className="relative order-1 shrink-0">
             <button
               type="button"
@@ -137,13 +198,21 @@ export function AppShell() {
               aria-label="Toggle RELAX menu"
               aria-expanded={logoMenuOpen}
               aria-haspopup="menu"
-              className="flex items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-relax-hover transition-colors relax-focus-ring"
+              className="group flex items-center gap-2.5 rounded-full border border-white/[0.12] bg-gradient-to-b from-white/[0.06] to-white/[0.02] pl-1.5 pr-3 py-1 text-left hover:border-white/25 hover:from-white/[0.1] hover:to-white/[0.04] transition-all relax-focus-ring shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_4px_16px_rgba(0,0,0,0.6)]"
             >
-              <Disc3 className="h-5 w-5 text-relax-text" aria-hidden="true" />
-              <span className="font-semibold tracking-tight text-base">RELAX</span>
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black shadow-[0_0_14px_rgba(255,255,255,0.22)] transition-transform duration-300 group-hover:rotate-45">
+                <Disc3 className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="font-bold tracking-[0.16em] text-xs text-white">RELAX</span>
+              {sourceFilter !== 'all' && (
+                <span className="hidden sm:inline-flex items-center rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-white/90">
+                  {sourceFilter}
+                </span>
+              )}
+              <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
               <ChevronDown
-                className={`h-3.5 w-3.5 text-relax-text-secondary transition-transform ${
-                  logoMenuOpen ? 'rotate-180' : ''
+                className={`h-3.5 w-3.5 text-relax-text-secondary transition-transform duration-200 ${
+                  logoMenuOpen ? 'rotate-180 text-white' : ''
                 }`}
               />
             </button>
@@ -152,7 +221,7 @@ export function AppShell() {
               <nav
                 role="menu"
                 aria-label="RELAX shortcuts"
-                className="absolute left-0 top-full mt-2 w-60 rounded-xl border border-relax-border bg-relax-bg-secondary/95 backdrop-blur-md p-1.5 shadow-2xl z-50 max-h-[75vh] overflow-y-auto"
+                className="relax-brushed-bar absolute left-0 top-full mt-2 w-60 rounded-xl border border-white/[0.12] bg-[#0e0e0e]/95 backdrop-blur-md p-1.5 shadow-2xl z-50 max-h-[75vh] overflow-y-auto"
               >
                 {LIBRARY_SHORTCUTS.map((item) => {
                   const Icon = item.icon;
@@ -179,30 +248,111 @@ export function AppShell() {
                     </button>
                   );
                 })}
+
+                <div className="my-1.5 border-t border-relax-border pt-1.5">
+                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-relax-text-muted">
+                    Search Source
+                  </div>
+                  <div className="space-y-0.5" role="group" aria-label="Search Source">
+                    {SOURCE_FILTERS.map((src) => {
+                      const active = sourceFilter === src.id;
+                      return (
+                        <button
+                          key={src.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setSourceFilter(src.id);
+                            setLogoMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-xs transition-colors ${
+                            active
+                              ? 'bg-relax-text text-relax-bg font-medium'
+                              : 'text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover'
+                          }`}
+                        >
+                          <span>{src.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {installPrompt && (
+                  <div className="my-1.5 border-t border-relax-border pt-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={async () => {
+                        await installPrompt.prompt();
+                        await installPrompt.userChoice;
+                        setInstallPrompt(null);
+                        setLogoMenuOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg bg-white text-black px-3 py-2 text-xs font-semibold hover:bg-[#e5e5e5] transition-colors"
+                    >
+                      <Download className="h-4 w-4 shrink-0" />
+                      <span>Install RELAX App</span>
+                    </button>
+                  </div>
+                )}
               </nav>
             )}
           </div>
 
           <form
             onSubmit={handleQuickSearchSubmit}
-            className="order-3 md:order-2 w-full md:flex-1 md:max-w-xl"
+            className="order-3 md:order-2 relative w-full md:flex-1 md:max-w-xl"
           >
             <SearchInput
               value={quickSearch}
               onValueChange={setQuickSearch}
               placeholder="Search songs, albums, artists, playlists..."
               aria-label="Quick search"
+              className="pr-16"
             />
+            {quickSearch.length === 0 && (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none hidden lg:inline-flex items-center gap-0.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[10px] font-mono text-relax-text-muted absolute right-3 top-1/2 -translate-y-1/2"
+              >
+                Ctrl K
+              </kbd>
+            )}
           </form>
 
           <div className="order-2 md:order-3 flex items-center gap-2 shrink-0">
-            <Badge variant="outline" className="hidden sm:inline-flex">
-              {backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}
-            </Badge>
+            <div
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-relax-text-secondary shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+              title={backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  backendHealth ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]' : 'bg-[#525252]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDownloadModalOpen(true)}
+              aria-label="Download RELAX app"
+              title="Download / Install RELAX App"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-relax-text hover:bg-white/[0.1] hover:border-white/25 transition-all relax-focus-ring shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Install</span>
+            </button>
             <button
               type="button"
               onClick={() => navigate(authStatus === 'authenticated' ? '/settings' : '/auth')}
-              className="inline-flex items-center gap-1.5 rounded-md border border-relax-border bg-relax-surface px-3 py-1.5 text-xs font-medium text-relax-text hover:bg-relax-hover transition-colors"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all relax-focus-ring ${
+                authStatus === 'authenticated'
+                  ? 'border border-white/[0.14] bg-white/[0.06] text-white hover:bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                  : 'bg-gradient-to-b from-white to-[#e4e4e4] text-black border border-white shadow-[0_2px_12px_rgba(255,255,255,0.14)] hover:from-[#f3f3f3] hover:to-[#d8d8d8]'
+              }`}
               aria-label={authStatus === 'authenticated' ? 'Account settings' : 'Sign In'}
             >
               <User className="h-3.5 w-3.5" />
@@ -213,6 +363,7 @@ export function AppShell() {
             <IconButton
               aria-label="Settings"
               size="sm"
+              className="rounded-full border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.1] hover:border-white/25"
               onClick={() => navigate('/settings')}
               icon={<Settings className="h-4 w-4" />}
             />
@@ -228,7 +379,7 @@ export function AppShell() {
       </main>
 
       {/* Bottom Navigation Dock */}
-      <div className="relative z-20 shrink-0 border-t border-relax-border bg-relax-bg-secondary/95 backdrop-blur-md">
+      <div className="relax-brushed-bar relative z-20 shrink-0 border-t border-white/[0.09] bg-relax-bg-secondary/95 backdrop-blur-md">
         <nav
           aria-label="Main navigation"
           className="flex flex-wrap items-center justify-center sm:justify-between gap-2 px-3 py-1.5"
@@ -264,6 +415,67 @@ export function AppShell() {
       <FullPlayerModal />
       <QueueDrawer />
       <LyricsDrawerAndModal />
+
+      <Modal
+        open={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+        title="Download RELAX App"
+        className="rounded-2xl border-white/[0.12] bg-[#0e0e0e]"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-black">
+              <Smartphone className="h-5 w-5" />
+            </span>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-white">Install on Mobile & Desktop</p>
+              <p className="text-xs text-relax-text-secondary leading-relaxed">
+                Install RELAX as a standalone monochrome app with offline shell caching and full-screen playback.
+              </p>
+            </div>
+          </div>
+
+          {isStandalone ? (
+            <div className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 py-3 text-xs font-medium text-white">
+              RELAX is already installed on this device.
+            </div>
+          ) : installPrompt ? (
+            <Button
+              variant="primary"
+              className="w-full rounded-full"
+              leftIcon={<Download className="h-4 w-4" />}
+              onClick={() => void handleInstallApp()}
+            >
+              Install RELAX Now
+            </Button>
+          ) : (
+            <div className="space-y-2 rounded-xl border border-white/[0.08] bg-black/40 p-3.5 text-xs text-relax-text-secondary">
+              <p className="font-semibold text-white">Quick Install Steps</p>
+              <p>
+                <span className="text-white font-medium">Android / Desktop (Chrome, Edge):</span> Open the browser menu (<span className="font-mono text-white">⋮</span>) and tap <span className="text-white">Install app</span> or <span className="text-white">Add to Home screen</span>.
+              </p>
+              <p>
+                <span className="text-white font-medium">iPhone / iPad (Safari):</span> Tap <span className="text-white">Share</span> and choose <span className="text-white">Add to Home Screen</span>.
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-black/40 px-3 py-2">
+            <span className="truncate text-xs font-mono text-relax-text-muted">
+              {typeof window !== 'undefined' ? window.location.origin : ''}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="rounded-full shrink-0"
+              leftIcon={linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              onClick={() => void handleCopyAppLink()}
+            >
+              {linkCopied ? 'Copied' : 'Copy Link'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

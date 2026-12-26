@@ -3,6 +3,7 @@ import type { HealthResponse } from '@relax/shared-types';
 
 export type LibraryViewMode = 'grid' | 'list';
 export type LibrarySortOrder = 'recent' | 'title' | 'artist';
+export type SearchSourceFilter = 'all' | 'local' | 'online';
 
 export interface AppShellStore {
   sidebarCollapsed: boolean;
@@ -10,6 +11,7 @@ export interface AppShellStore {
   backendHealth: HealthResponse | null;
   backendError: string | null;
   searchHistory: string[];
+  sourceFilter: SearchSourceFilter;
   libraryViewMode: LibraryViewMode;
   librarySort: LibrarySortOrder;
   likedTrackIds: string[];
@@ -21,6 +23,7 @@ export interface AppShellStore {
   setBackendHealth: (health: HealthResponse | null, error: string | null) => void;
   addSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
+  setSourceFilter: (filter: SearchSourceFilter) => void;
   setLibraryViewMode: (mode: LibraryViewMode) => void;
   setLibrarySort: (sort: LibrarySortOrder) => void;
   toggleSavedAlbum: (albumId: string) => void;
@@ -33,6 +36,7 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   backendHealth: null,
   backendError: null,
   searchHistory: [],
+  sourceFilter: 'all',
   libraryViewMode: 'grid',
   librarySort: 'recent',
   likedTrackIds: [],
@@ -52,6 +56,7 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   },
 
   clearSearchHistory: () => set({ searchHistory: [] }),
+  setSourceFilter: (sourceFilter) => set({ sourceFilter }),
   setLibraryViewMode: (libraryViewMode) => set({ libraryViewMode }),
   setLibrarySort: (librarySort) => set({ librarySort }),
 

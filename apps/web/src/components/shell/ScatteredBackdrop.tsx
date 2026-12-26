@@ -25,10 +25,12 @@ export function ScatteredBackdrop() {
             left: card.left,
             transform: `rotate(${card.rotate})`,
           }}
-          className="absolute w-44 sm:w-52 rounded-2xl border border-[#2c2c2c] bg-[#0e0e0e]/90 p-3 shadow-2xl"
+          className="absolute w-44 sm:w-52 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#161616]/95 to-[#090909]/95 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.06)]"
         >
-          <div className="aspect-square w-full rounded-lg border border-[#262626] bg-gradient-to-br from-[#2b2b2b] via-[#171717] to-[#080808] mb-2.5 flex items-center justify-center">
-            <div className="h-10 w-10 rounded-full border border-[#3a3a3a] bg-[#1b1b1b]/80" />
+          <div className="relax-vinyl-grooves aspect-square w-full rounded-lg border border-white/[0.07] bg-[#0a0a0a] mb-2.5 flex items-center justify-center relative overflow-hidden">
+            <div className="h-11 w-11 rounded-full border border-white/15 bg-gradient-to-br from-[#2a2a2a] to-[#111111] flex items-center justify-center shadow-inner">
+              <div className="h-2.5 w-2.5 rounded-full bg-[#050505] border border-white/25" />
+            </div>
           </div>
           <p className="text-[11px] font-semibold text-[#e5e5e5] truncate">{card.title}</p>
           <p className="text-[10px] text-[#8a8a8a] truncate">{card.artist}</p>

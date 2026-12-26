@@ -97,6 +97,37 @@ class YouTubePlayerBridge {
   private pendingTrack: { track: Track; volume: number; isMuted: boolean } | null = null;
   private callbacks: YouTubeBridgeCallbacks = {};
   private progressTimer: number | null = null;
+  private shouldKeepPlaying = false;
+  private visibilityBound = false;
+
+  private bindVisibilityHandler(): void {
+    if (this.visibilityBound || typeof document === 'undefined') return;
+    this.visibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.shouldKeepPlaying || !this.player || !this.playerReady) return;
+      if (document.visibilityState === 'hidden') {
+        window.setTimeout(() => {
+          if (this.shouldKeepPlaying && this.player && this.playerReady) {
+            try {
+              if (this.player.getPlayerState() !== 1) {
+                this.player.playVideo();
+              }
+            } catch {
+              // Ignore if browser blocks background iframe playback
+            }
+          }
+        }, 200);
+      } else if (document.visibilityState === 'visible') {
+        try {
+          if (this.player.getPlayerState() !== 1) {
+            this.player.playVideo();
+          }
+        } catch {
+          // Ignore transient player state errors
+        }
+      }
+    });
+  }
 
   setCallbacks(callbacks: YouTubeBridgeCallbacks): void {
     this.callbacks = callbacks;
@@ -175,10 +206,23 @@ class YouTubePlayerBridge {
             if (ev.data === 1) {
               this.callbacks.onStateChange?.(true, false);
             } else if (ev.data === 2) {
+              if (this.shouldKeepPlaying && typeof document !== 'undefined' && document.hidden) {
+                window.setTimeout(() => {
+                  if (this.shouldKeepPlaying && this.player && this.playerReady) {
+                    try {
+                      this.player.playVideo();
+                    } catch {
+                      // Ignore
+                    }
+                  }
+                }, 150);
+                return;
+              }
               this.callbacks.onStateChange?.(false, false);
             } else if (ev.data === 3) {
               this.callbacks.onStateChange?.(true, true);
             } else if (ev.data === 0) {
+              this.shouldKeepPlaying = false;
               this.callbacks.onStateChange?.(false, false);
               this.callbacks.onEnded?.();
             }
@@ -208,6 +252,8 @@ class YouTubePlayerBridge {
   }
 
   async loadAndPlay(track: Track, volume: number, isMuted: boolean): Promise<void> {
+    this.bindVisibilityHandler();
+    this.shouldKeepPlaying = true;
     this.pendingTrack = { track, volume, isMuted };
     const target = extractYouTubeTarget(track);
     try {
@@ -222,18 +268,22 @@ class YouTubePlayerBridge {
   }
 
   play(): void {
+    this.bindVisibilityHandler();
+    this.shouldKeepPlaying = true;
     if (this.player && this.playerReady) {
       this.player.playVideo();
     }
   }
 
   pause(): void {
+    this.shouldKeepPlaying = false;
     if (this.player && this.playerReady) {
       this.player.pauseVideo();
     }
   }
 
   stop(): void {
+    this.shouldKeepPlaying = false;
     this.pendingTrack = null;
     if (this.player && this.playerReady) {
       this.player.stopVideo();

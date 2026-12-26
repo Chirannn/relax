@@ -7,10 +7,17 @@ const config: CapacitorConfig = {
   backgroundColor: '#000000',
   server: {
     androidScheme: 'https',
-    allowNavigation: ['127.0.0.1', 'localhost'],
+    allowNavigation: [
+      '127.0.0.1',
+      'localhost',
+      'relax-ten-orcin.vercel.app',
+      '*.youtube.com',
+      '*.googlevideo.com',
+    ],
   },
   android: {
     backgroundColor: '#000000',
+    allowMixedContent: true,
   },
   ios: {
     backgroundColor: '#000000',

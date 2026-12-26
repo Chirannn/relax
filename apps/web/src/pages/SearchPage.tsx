@@ -1,33 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ExternalLink, History, Play, Trash2 } from 'lucide-react';
+import { ExternalLink, History, Trash2 } from 'lucide-react';
 import type { SearchResults, Track } from '@relax/shared-types';
-import { toSharedTrack } from '@relax/local-music';
 import {
   Badge,
   Button,
   Container,
-  Input,
   Panel,
-  SearchInput,
   Section,
   Spinner,
   Stack,
   Tabs,
-  Toggle,
   TrackCard,
   TrackRow,
 } from '@relax/ui';
 import { TrackActionsMenu } from '../components/library/TrackActionsMenu';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { catalogService } from '../services/catalogService';
-import { buildAutocompleteSuggestions } from '../services/searchEngine';
 import { useAppShellStore } from '../store/useAppShellStore';
-import { useLibraryStore } from '../store/useLibraryStore';
-import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { usePlayerShellStore } from '../store/usePlayerShellStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
-import { streamingApiClient } from '../store/useStreamingStore';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'All' },
@@ -44,10 +36,6 @@ export function SearchPage() {
   const initialQuery = searchParams.get('q') ?? '';
   const [query, setQuery] = useState(initialQuery);
   const [activeCategory, setActiveCategory] = useState<string>('all');
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'local' | 'online'>('all');
-  const [historyDisabled, setHistoryDisabled] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,31 +44,8 @@ export function SearchPage() {
   const [topResult, setTopResult] = useState<Track | null>(null);
   const [results, setResults] = useState<SearchResults | null>(null);
 
-  const { searchHistory, addSearchHistory, clearSearchHistory } = useAppShellStore();
-  const { tracks: localRecords } = useLocalMusicStore();
-  const { playlists } = useLibraryStore();
-  const { currentTrack, isPlaying, selectTrack, togglePlayPause, setFullPlayerOpen } = usePlayerShellStore();
-  const [ytUrlInput, setYtUrlInput] = useState('');
-  const [ytImportError, setYtImportError] = useState<string | null>(null);
-  const [ytImporting, setYtImporting] = useState(false);
-
-  const handleImportYouTubeUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = ytUrlInput.trim();
-    if (!raw) return;
-    setYtImporting(true);
-    setYtImportError(null);
-    try {
-      const res = await streamingApiClient.importYouTubeUrl(raw);
-      selectTrack(res.track);
-      setFullPlayerOpen(true);
-      setYtUrlInput('');
-    } catch (err) {
-      setYtImportError(err instanceof Error ? err.message : 'Unable to import YouTube URL');
-    } finally {
-      setYtImporting(false);
-    }
-  };
+  const { searchHistory, addSearchHistory, clearSearchHistory, sourceFilter } = useAppShellStore();
+  const { currentTrack, isPlaying, selectTrack, togglePlayPause } = usePlayerShellStore();
   const {
     searchTracks: spotifyTracks,
     searchTotal: spotifyTotal,
@@ -88,21 +53,6 @@ export function SearchPage() {
     loading: spotifyLoading,
     searchCatalog: searchSpotifyCatalog,
   } = useSpotifyStore();
-
-  const suggestions = useMemo(() => {
-    const localShared = localRecords.map((r) => toSharedTrack(r));
-    return buildAutocompleteSuggestions(
-      query,
-      {
-        recentSearches: historyDisabled ? [] : searchHistory,
-        tracks: localShared,
-        artists: localShared.flatMap((t) => t.artists),
-        albums: localShared.map((t) => t.album).filter((a): a is NonNullable<typeof a> => Boolean(a)),
-        playlists,
-      },
-      8
-    );
-  }, [query, historyDisabled, searchHistory, localRecords, playlists]);
 
   useEffect(() => {
     const qParam = searchParams.get('q') ?? '';
@@ -126,9 +76,7 @@ export function SearchPage() {
           setResults(res.results);
           setTopResult(res.topResult);
           setDidYouMean(res.didYouMean);
-          if (!historyDisabled) {
-            addSearchHistory(qParam);
-          }
+          addSearchHistory(qParam);
         }
       })
       .catch((err: unknown) => {
@@ -143,37 +91,11 @@ export function SearchPage() {
     return () => {
       controller.abort();
     };
-  }, [searchParams, sourceFilter, historyDisabled, addSearchHistory]);
+  }, [searchParams, sourceFilter, addSearchHistory]);
 
   const submitQuery = (q: string) => {
     const trimmed = q.trim();
-    setShowSuggestions(false);
-    setActiveSuggestionIdx(-1);
     setSearchParams(trimmed ? { q: trimmed } : {});
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    submitQuery(query);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showSuggestions || suggestions.length === 0) return;
-    if (e.key === 'Escape') {
-      setShowSuggestions(false);
-      setActiveSuggestionIdx(-1);
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveSuggestionIdx((prev) => (prev + 1) % suggestions.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveSuggestionIdx((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
-    } else if (e.key === 'Enter' && activeSuggestionIdx >= 0) {
-      e.preventDefault();
-      const chosen = suggestions[activeSuggestionIdx];
-      setQuery(chosen);
-      submitQuery(chosen);
-    }
   };
 
   const renderCategoryBody = () => {
@@ -308,95 +230,9 @@ export function SearchPage() {
   return (
     <Container>
       <Stack gap="lg">
-        <header className="space-y-4 border-b border-relax-border pb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-relax-text">Search</h1>
-            <Toggle
-              checked={historyDisabled}
-              onChange={setHistoryDisabled}
-              label="Private search (disable history)"
-            />
-          </div>
+        <h1 className="sr-only">Search</h1>
 
-          <div className="relative max-w-2xl" onKeyDown={handleKeyDown}>
-            <form onSubmit={handleSubmit} className="flex gap-2">
-              <SearchInput
-                value={query}
-                onValueChange={(v) => {
-                  setQuery(v);
-                  setShowSuggestions(true);
-                  setActiveSuggestionIdx(-1);
-                }}
-                onFocus={() => setShowSuggestions(true)}
-                onClear={() => submitQuery('')}
-                placeholder="Search songs, albums, artists, playlists, or artist:&quot;...&quot; (Ctrl+K)"
-                aria-label="Global search"
-              />
-              <Button type="submit" variant="primary" leftIcon={<Play className="h-3.5 w-3.5 hidden" />}>
-                Search
-              </Button>
-            </form>
-
-            {showSuggestions && query.trim().length > 0 && suggestions.length > 0 && (
-              <div
-                role="listbox"
-                aria-label="Search suggestions"
-                className="absolute left-0 right-0 mt-1 z-30 bg-relax-surface border border-relax-border divide-y divide-relax-border"
-              >
-                {suggestions.map((item, idx) => (
-                  <button
-                    key={item}
-                    type="button"
-                    role="option"
-                    aria-selected={idx === activeSuggestionIdx}
-                    onClick={() => {
-                      setQuery(item);
-                      submitQuery(item);
-                    }}
-                    className={`w-full text-left px-3 py-2 text-sm transition-colors ${
-                      idx === activeSuggestionIdx
-                        ? 'bg-relax-hover text-relax-text'
-                        : 'text-relax-text-secondary hover:bg-relax-hover hover:text-relax-text'
-                    }`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {(['all', 'local', 'online'] as const).map((src) => (
-              <Button
-                key={src}
-                variant={sourceFilter === src ? 'primary' : 'outline'}
-                size="sm"
-                onClick={() => setSourceFilter(src)}
-              >
-                {src === 'all' ? 'All Sources' : src === 'local' ? 'Local Only' : 'Online Only'}
-              </Button>
-            ))}
-          </div>
-        </header>
-
-        <Panel className="space-y-2">
-          <form onSubmit={(e) => void handleImportYouTubeUrl(e)} className="flex flex-col sm:flex-row gap-2">
-            <Input
-              value={ytUrlInput}
-              onChange={(e) => setYtUrlInput(e.target.value)}
-              placeholder="Paste YouTube or YouTube Music song / playlist URL to play..."
-              aria-label="YouTube URL import"
-              className="flex-1"
-            />
-            <Button type="submit" variant="secondary" size="sm" disabled={ytImporting || !ytUrlInput.trim()}>
-              {ytImporting ? 'Importing...' : 'Play YouTube URL'}
-            </Button>
-          </form>
-          {ytImportError && <p className="text-xs text-relax-text-muted">{ytImportError}</p>}
-        </Panel>
-
-        {!historyDisabled && searchHistory.length > 0 && (
+        {searchHistory.length > 0 && (
           <Section
             title="Recent Searches"
             action={

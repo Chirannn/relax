@@ -39,7 +39,7 @@ export function PlayerBar() {
   const artistNames = currentTrack?.artists.map((a) => a.name).join(', ') ?? 'Ready for playback';
 
   return (
-    <div data-testid="persistent-player" className="w-full shrink-0 bg-relax-bg-secondary border-t border-relax-border">
+    <div data-testid="persistent-player" className="relax-brushed-bar w-full shrink-0 bg-[#0d0d0d]/95 border-t border-white/[0.09] backdrop-blur-md">
       {/* Mobile compact player */}
       <div className="md:hidden">
         {currentTrack ? (

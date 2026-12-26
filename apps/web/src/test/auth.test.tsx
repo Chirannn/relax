@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../App';
 import { useAuthStore } from '../store/useAuthStore';
@@ -26,7 +26,7 @@ describe('RELAX Phase 10 Authentication & Guest Mode', () => {
     );
   });
 
-  it('renders Sign In, Create Account, and Guest Local Music option on /auth', async () => {
+  it('renders Sign In, Recover, and Guest Local Music option on /auth without Create Account', async () => {
     render(
       <MemoryRouter initialEntries={['/auth']}>
         <App />
@@ -37,10 +37,7 @@ describe('RELAX Phase 10 Authentication & Guest Mode', () => {
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continue as Guest/i })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
-    expect(screen.getByLabelText('Display name')).toBeInTheDocument();
-    expect(screen.getByLabelText('Confirm password')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create Account' })).not.toBeInTheDocument();
   });
 
   it('preserves Guest Mode access to local music without forcing login', async () => {

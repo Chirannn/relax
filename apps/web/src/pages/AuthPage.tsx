@@ -5,19 +5,16 @@ import { Badge, Button, Checkbox, Container, Divider, IconButton, Input, Panel }
 import { streamingApiClient } from '../store/useStreamingStore';
 import { useAuthStore } from '../store/useAuthStore';
 
-type AuthMode = 'login' | 'register' | 'forgot';
+type AuthMode = 'login' | 'forgot';
 
 export function AuthPage() {
   const navigate = useNavigate();
-  const { status, user, busy, error, login, register, logout, clearError } = useAuthStore();
+  const { status, user, busy, error, login, logout, clearError } = useAuthStore();
 
   const [mode, setMode] = useState<AuthMode>('login');
-  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [passwordConfirm, setPasswordConfirm] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
-  const [acceptTerms, setAcceptTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -38,35 +35,6 @@ export function AuthPage() {
       navigate('/settings');
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Sign in failed');
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    setInfoMessage(null);
-    if (password !== passwordConfirm) {
-      setLocalError('Passwords do not match.');
-      return;
-    }
-    if (!acceptTerms) {
-      setLocalError('Please accept the Terms and Privacy Policy.');
-      return;
-    }
-    try {
-      const res = await register({
-        displayName,
-        email,
-        password,
-        passwordConfirm,
-        acceptTerms,
-      });
-      if (!res.emailDeliveryConfigured) {
-        setInfoMessage('Account created. Email delivery is not configured on this server.');
-      }
-      navigate('/settings');
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Registration failed');
     }
   };
 
@@ -136,13 +104,6 @@ export function AuthPage() {
               onClick={() => switchMode('login')}
             >
               Sign In
-            </Button>
-            <Button
-              variant={mode === 'register' ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => switchMode('register')}
-            >
-              Create Account
             </Button>
             <Button
               variant={mode === 'forgot' ? 'primary' : 'ghost'}
@@ -229,91 +190,6 @@ export function AuthPage() {
 
               <Button type="submit" variant="primary" className="w-full" disabled={busy}>
                 {busy ? 'Signing in...' : 'Sign In'}
-              </Button>
-            </form>
-          )}
-
-          {mode === 'register' && (
-            <form onSubmit={handleRegister} className="space-y-4">
-              <div className="space-y-1.5">
-                <label htmlFor="reg-name" className="text-xs font-medium text-relax-text-secondary">
-                  Display name
-                </label>
-                <Input
-                  id="reg-name"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Your name"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="reg-email" className="text-xs font-medium text-relax-text-secondary">
-                  Email address
-                </label>
-                <Input
-                  id="reg-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="reg-password" className="text-xs font-medium text-relax-text-secondary">
-                  Password (minimum 8 characters)
-                </label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="reg-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Create a strong password"
-                  />
-                  <IconButton
-                    type="button"
-                    size="sm"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword((v) => !v)}
-                    icon={showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="reg-confirm" className="text-xs font-medium text-relax-text-secondary">
-                  Confirm password
-                </label>
-                <Input
-                  id="reg-confirm"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={passwordConfirm}
-                  onChange={(e) => setPasswordConfirm(e.target.value)}
-                  placeholder="Repeat your password"
-                />
-              </div>
-
-              <Checkbox
-                label="I accept the Terms of Service and Privacy Policy"
-                checked={acceptTerms}
-                onChange={(e) => setAcceptTerms(e.target.checked)}
-              />
-
-              <Button type="submit" variant="primary" className="w-full" disabled={busy}>
-                {busy ? 'Creating account...' : 'Create Account'}
               </Button>
             </form>
           )}

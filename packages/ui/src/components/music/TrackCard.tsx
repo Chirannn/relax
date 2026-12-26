@@ -19,7 +19,7 @@ export function TrackCard({ track, isPlaying = false, onPlay, onPause, className
   return (
     <article
       className={cn(
-        'group rounded-2xl bg-[#101010] border border-[#292929] p-3 transition-colors hover:bg-[#191919] hover:border-[#383838]',
+        'group rounded-2xl bg-gradient-to-b from-[#161616] to-[#0b0b0b] border border-white/[0.09] p-3 transition-all hover:from-[#1e1e1e] hover:to-[#121212] hover:border-white/[0.24]',
         className
       )}
     >

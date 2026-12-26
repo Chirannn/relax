@@ -4,7 +4,13 @@
   "private": true,
   "scripts": {
     "sync": "cap sync",
+    "android:add": "cap add android",
     "open:android": "cap open android",
     "open:ios": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^9.2.1"
   }
 }

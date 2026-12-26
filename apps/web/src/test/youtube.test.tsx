@@ -47,7 +47,7 @@ describe('RELAX Spotify & YouTube Playback Routing', () => {
     expect(screen.getByText(/Open in Spotify/i)).toBeInTheDocument();
   });
 
-  it('renders YouTube Playlist embed and zero-credential URL import on SearchPage', () => {
+  it('renders YouTube Playlist embed on SearchPage', () => {
     const ytPlaylist: Track = {
       id: 'youtube:playlist:PL1234567890',
       title: 'Tamil Hits Playlist',
@@ -72,8 +72,7 @@ describe('RELAX Spotify & YouTube Playback Routing', () => {
         <SearchPage />
       </MemoryRouter>,
     );
-    expect(screen.getByLabelText('YouTube URL import')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Play YouTube URL/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Search' })).toBeInTheDocument();
   });
 
   it('hides video player in FullPlayerModal and supports pause/resume for YouTube tracks', () => {

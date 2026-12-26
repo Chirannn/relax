@@ -11,10 +11,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'bg-[#FFFFFF] text-[#000000] border border-[#FFFFFF] hover:bg-[#E0E0E0] active:bg-[#CCCCCC]',
-  secondary: 'bg-[#191919] text-[#FFFFFF] border border-[#292929] hover:bg-[#222222] active:bg-[#2C2C2C]',
-  outline: 'bg-transparent text-[#FFFFFF] border border-[#383838] hover:bg-[#191919] active:bg-[#222222]',
-  ghost: 'bg-transparent text-[#A0A0A0] border border-transparent hover:text-[#FFFFFF] hover:bg-[#191919]',
+  primary:
+    'bg-gradient-to-b from-[#FFFFFF] to-[#E6E6E6] text-[#000000] border border-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_14px_rgba(255,255,255,0.08)] hover:from-[#F2F2F2] hover:to-[#D8D8D8] active:translate-y-px',
+  secondary:
+    'bg-gradient-to-b from-[#1E1E1E] to-[#131313] text-[#FFFFFF] border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:from-[#262626] hover:to-[#191919] hover:border-white/[0.18] active:translate-y-px',
+  outline:
+    'bg-white/[0.02] text-[#FFFFFF] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-white/[0.07] hover:border-white/[0.3] active:translate-y-px',
+  ghost: 'bg-transparent text-[#A0A0A0] border border-transparent hover:text-[#FFFFFF] hover:bg-white/[0.06]',
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {

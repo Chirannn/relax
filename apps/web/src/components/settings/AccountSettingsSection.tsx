@@ -55,7 +55,7 @@ export function AccountSettingsSection() {
             You are currently using RELAX in Guest Mode. Local music playback and device-local library work offline without an account.
           </p>
           <Button variant="primary" size="sm" onClick={() => navigate('/auth')}>
-            Sign In or Create Account
+            Sign In
           </Button>
         </div>
       </>

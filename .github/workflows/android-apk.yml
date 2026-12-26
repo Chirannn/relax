@@ -45,7 +45,8 @@ jobs:
       - name: Initialize & sync Capacitor Android
         working-directory: apps/mobile
         run: |
-          if [ ! -d "android" ]; then
+          if [ ! -f "android/gradlew" ]; then
+            rm -rf android
             npx cap add android
           fi
           npx cap sync android

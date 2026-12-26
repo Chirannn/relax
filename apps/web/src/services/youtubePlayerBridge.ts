@@ -99,6 +99,8 @@ class YouTubePlayerBridge {
   private progressTimer: number | null = null;
   private shouldKeepPlaying = false;
   private visibilityBound = false;
+  private loadedTrackId: string | null = null;
+  private pendingSeekMs = 0;
 
   private bindVisibilityHandler(): void {
     if (this.visibilityBound || typeof document === 'undefined') return;
@@ -204,6 +206,11 @@ class YouTubePlayerBridge {
           onStateChange: (ev) => {
             // YT.PlayerState: 0=ENDED, 1=PLAYING, 2=PAUSED, 3=BUFFERING
             if (ev.data === 1) {
+              if (this.pendingSeekMs > 0 && this.player && this.playerReady) {
+                const targetMs = this.pendingSeekMs;
+                this.pendingSeekMs = 0;
+                this.player.seekTo(targetMs / 1000, true);
+              }
               this.callbacks.onStateChange?.(true, false);
             } else if (ev.data === 2) {
               if (this.shouldKeepPlaying && typeof document !== 'undefined' && document.hidden) {
@@ -251,9 +258,16 @@ class YouTubePlayerBridge {
     }
   }
 
-  async loadAndPlay(track: Track, volume: number, isMuted: boolean): Promise<void> {
+  hasLoadedTrack(trackId?: string): boolean {
+    if (!this.player || !this.playerReady || !this.loadedTrackId) return false;
+    return trackId ? this.loadedTrackId === trackId : true;
+  }
+
+  async loadAndPlay(track: Track, volume: number, isMuted: boolean, startPositionMs = 0): Promise<void> {
     this.bindVisibilityHandler();
     this.shouldKeepPlaying = true;
+    this.loadedTrackId = track.id;
+    this.pendingSeekMs = Math.max(0, startPositionMs);
     this.pendingTrack = { track, volume, isMuted };
     const target = extractYouTubeTarget(track);
     try {
@@ -285,6 +299,8 @@ class YouTubePlayerBridge {
   stop(): void {
     this.shouldKeepPlaying = false;
     this.pendingTrack = null;
+    this.loadedTrackId = null;
+    this.pendingSeekMs = 0;
     if (this.player && this.playerReady) {
       this.player.stopVideo();
     }

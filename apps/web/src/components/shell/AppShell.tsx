@@ -30,10 +30,12 @@ import {
   SearchInput,
 } from '@relax/ui';
 import { catalogService } from '../../services/catalogService';
+import { refreshActiveRoute } from '../../services/refreshManager';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { useAppShellStore } from '../../store/useAppShellStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FullPlayerModal } from './FullPlayerModal';
 import { LyricsDrawerAndModal } from '../lyrics/LyricsDrawerAndModal';
@@ -79,6 +81,10 @@ export function AppShell() {
   const [logoMenuOpen, setLogoMenuOpen] = useState(false);
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [pullOffset, setPullOffset] = useState(0);
+  const pullStartYRef = useRef<number | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const [installPrompt, setInstallPrompt] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const logoMenuRef = useRef<HTMLDivElement | null>(null);
   const isStandalone =
@@ -89,6 +95,7 @@ export function AppShell() {
   const {
     backendHealth,
     setBackendHealth,
+    updateAvailable,
     sourceFilter,
     setSourceFilter,
   } = useAppShellStore();
@@ -371,8 +378,62 @@ export function AppShell() {
         </div>
       </header>
 
-      {/* Main Scrollable Content */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-5 sm:px-6 lg:px-8">
+      {/* Main Scrollable Content with Smart Pull-to-Refresh */}
+      <main
+        ref={mainRef}
+        onTouchStart={(e) => {
+          if (mainRef.current && mainRef.current.scrollTop <= 0 && e.touches.length === 1) {
+            pullStartYRef.current = e.touches[0].clientY;
+          } else {
+            pullStartYRef.current = null;
+          }
+        }}
+        onTouchMove={(e) => {
+          if (pullStartYRef.current === null || pullRefreshing) return;
+          const delta = e.touches[0].clientY - pullStartYRef.current;
+          if (delta > 0 && mainRef.current && mainRef.current.scrollTop <= 0) {
+            setPullOffset(Math.min(72, Math.round(delta * 0.45)));
+          }
+        }}
+        onTouchEnd={() => {
+          if (pullStartYRef.current !== null && pullOffset >= 52 && !pullRefreshing) {
+            setPullRefreshing(true);
+            void refreshActiveRoute(location.pathname).finally(() => {
+              setPullRefreshing(false);
+              setPullOffset(0);
+            });
+          } else {
+            setPullOffset(0);
+          }
+          pullStartYRef.current = null;
+        }}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-5 sm:px-6 lg:px-8"
+      >
+        {(pullOffset > 12 || pullRefreshing) && (
+          <div className="mb-3 flex justify-center">
+            <span className="rounded-full border border-white/15 bg-black/80 px-3 py-1 text-[11px] font-mono text-white">
+              {pullRefreshing ? 'Refreshing content...' : 'Release to refresh'}
+            </span>
+          </div>
+        )}
+        {updateAvailable && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#121212] px-4 py-2.5 text-xs">
+            <span className="text-relax-text-secondary">
+              A new version of RELAX is ready. Updating will save your current playback position.
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              className="rounded-full shrink-0"
+              onClick={() => {
+                usePlayerShellStore.getState().persistSnapshotNow();
+                window.location.reload();
+              }}
+            >
+              Update Now
+            </Button>
+          </div>
+        )}
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>

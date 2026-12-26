@@ -359,6 +359,24 @@ export class RelaxApiClient {
     return res;
   }
 
+  async getGoogleAuthStatus(): Promise<{ configured: boolean; clientId: string | null }> {
+    return this.requestJson('/auth/google/status');
+  }
+
+  async loginWithGoogle(payload: {
+    idToken: string;
+    rememberMe?: boolean;
+    deviceName?: string;
+    platform?: string;
+  }): Promise<AuthResponse> {
+    const res = await this.requestJson<AuthResponse>('/auth/google/token', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    this.accessToken = res.accessToken;
+    return res;
+  }
+
   async logout(): Promise<{ loggedOut: boolean }> {
     const res = await this.requestJson<{ loggedOut: boolean }>('/auth/logout', {
       method: 'POST',

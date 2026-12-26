@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     spotify_redirect_uri: str = "http://127.0.0.1:8000/settings"
     youtube_api_key: str = ""
 
+    # Google Sign-In (OAuth 2.0 / OIDC — leave blank if unconfigured)
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
+
     # Authentication & Email Delivery (Optional SMTP — leave blank if unconfigured)
     session_ttl_hours: int = 168
     smtp_host: str = ""

@@ -10,6 +10,8 @@ export interface AppShellStore {
   mobileDrawerOpen: boolean;
   backendHealth: HealthResponse | null;
   backendError: string | null;
+  updateAvailable: boolean;
+  activeProfileId: string;
   searchHistory: string[];
   sourceFilter: SearchSourceFilter;
   libraryViewMode: LibraryViewMode;
@@ -21,6 +23,8 @@ export interface AppShellStore {
   toggleSidebar: () => void;
   setMobileDrawerOpen: (open: boolean) => void;
   setBackendHealth: (health: HealthResponse | null, error: string | null) => void;
+  setUpdateAvailable: (available: boolean) => void;
+  setActiveProfileId: (profileId: string) => void;
   addSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
   setSourceFilter: (filter: SearchSourceFilter) => void;
@@ -35,6 +39,8 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   mobileDrawerOpen: false,
   backendHealth: null,
   backendError: null,
+  updateAvailable: false,
+  activeProfileId: 'guest',
   searchHistory: [],
   sourceFilter: 'all',
   libraryViewMode: 'grid',
@@ -46,6 +52,8 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
   setBackendHealth: (backendHealth, backendError) => set({ backendHealth, backendError }),
+  setUpdateAvailable: (updateAvailable) => set({ updateAvailable }),
+  setActiveProfileId: (activeProfileId) => set({ activeProfileId }),
 
   addSearchHistory: (query) => {
     const trimmed = query.trim();

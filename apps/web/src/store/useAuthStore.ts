@@ -7,12 +7,32 @@ import type {
   UserProfile,
 } from '@relax/api-client';
 import { streamingApiClient } from './useStreamingStore';
+import { useAppShellStore } from './useAppShellStore';
+import { usePlayerShellStore } from './usePlayerShellStore';
+
+const GUEST_ID_KEY = 'relax.guestProfileId.v1';
+
+export function getOrCreateGuestId(): string {
+  if (typeof localStorage === 'undefined') return 'guest';
+  const existing = localStorage.getItem(GUEST_ID_KEY);
+  if (existing) return existing;
+  const generated =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `guest_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
+      : `guest_${Math.random().toString(36).slice(2, 12)}`;
+  localStorage.setItem(GUEST_ID_KEY, generated);
+  return generated;
+}
 
 export type AuthStatus = 'guest' | 'authenticated' | 'loading';
 
 interface AuthState {
   status: AuthStatus;
   user: UserProfile | null;
+  guestId: string;
+  googleConfigured: boolean;
+  googleClientId: string | null;
+  pendingGuestMigration: boolean;
   privacy: PrivacySettings | null;
   sessions: AuthSessionItem[];
   devices: UserDeviceItem[];
@@ -20,6 +40,7 @@ interface AuthState {
   error: string | null;
   busy: boolean;
   restoreSession: () => Promise<void>;
+  checkGoogleConfig: () => Promise<void>;
   register: (payload: {
     displayName: string;
     email: string;
@@ -32,6 +53,8 @@ interface AuthState {
     password: string;
     rememberMe?: boolean;
   }) => Promise<AuthResponse>;
+  loginWithGoogle: (idToken: string, rememberMe?: boolean) => Promise<AuthResponse>;
+  dismissGuestMigration: () => void;
   logout: () => Promise<void>;
   updateProfile: (payload: {
     displayName?: string;
@@ -53,9 +76,15 @@ interface AuthState {
   clearError: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create<AuthState>((set, get) => {
+  let sessionEpoch = 0;
+  return {
   status: 'guest',
   user: null,
+  guestId: getOrCreateGuestId(),
+  googleConfigured: false,
+  googleClientId: null,
+  pendingGuestMigration: false,
   privacy: null,
   sessions: [],
   devices: [],
@@ -64,15 +93,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   busy: false,
 
   clearError: () => set({ error: null }),
+  dismissGuestMigration: () => set({ pendingGuestMigration: false }),
+
+  checkGoogleConfig: async () => {
+    try {
+      const res = await streamingApiClient.getGoogleAuthStatus();
+      set({ googleConfigured: Boolean(res.configured), googleClientId: res.clientId ?? null });
+    } catch {
+      set({ googleConfigured: false, googleClientId: null });
+    }
+  },
 
   restoreSession: async () => {
+    const epoch = ++sessionEpoch;
     set({ status: 'loading', error: null });
     try {
       const user = await streamingApiClient.getMe();
+      if (epoch !== sessionEpoch) return;
+      useAppShellStore.getState().setActiveProfileId(user.userId);
       set({ status: 'authenticated', user });
     } catch {
+      if (epoch !== sessionEpoch) return;
       streamingApiClient.setAccessToken(null);
-      set({ status: 'guest', user: null, privacy: null, sessions: [], devices: [] });
+      const guestId = getOrCreateGuestId();
+      useAppShellStore.getState().setActiveProfileId(guestId);
+      set({ status: 'guest', user: null, guestId, privacy: null, sessions: [], devices: [] });
     }
   },
 
@@ -108,6 +153,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         platform: 'web',
       });
       const user = await streamingApiClient.getMe();
+      useAppShellStore.getState().setActiveProfileId(user.userId);
+      usePlayerShellStore.getState().restoreForProfile(user.userId);
       set({
         status: 'authenticated',
         user,
@@ -122,7 +169,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  loginWithGoogle: async (idToken, rememberMe = true) => {
+    set({ busy: true, error: null });
+    try {
+      const res = await streamingApiClient.loginWithGoogle({
+        idToken,
+        rememberMe,
+        deviceName: typeof navigator !== 'undefined' ? navigator.platform || 'Web Browser' : 'Web Browser',
+        platform: 'web',
+      });
+      const user = await streamingApiClient.getMe();
+      const hadGuestData =
+        typeof localStorage !== 'undefined' &&
+        Boolean(localStorage.getItem('relax.recommendation.profile.v1') || localStorage.getItem('relax.preferences.v2'));
+      useAppShellStore.getState().setActiveProfileId(user.userId);
+      usePlayerShellStore.getState().restoreForProfile(user.userId);
+      set({
+        status: 'authenticated',
+        user,
+        pendingGuestMigration: hadGuestData,
+        emailDeliveryConfigured: res.emailDeliveryConfigured,
+        busy: false,
+      });
+      return res;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Google Sign-In failed';
+      set({ busy: false, error: message });
+      throw err;
+    }
+  },
+
   logout: async () => {
+    sessionEpoch++;
     set({ busy: true, error: null });
     try {
       await streamingApiClient.logout();
@@ -130,9 +208,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Clear local session state even if network is offline
     } finally {
       streamingApiClient.setAccessToken(null);
+      const guestId = getOrCreateGuestId();
+      useAppShellStore.getState().setActiveProfileId(guestId);
+      usePlayerShellStore.getState().restoreForProfile(guestId);
       set({
         status: 'guest',
         user: null,
+        guestId,
+        pendingGuestMigration: false,
         privacy: null,
         sessions: [],
         devices: [],
@@ -251,4 +334,5 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       throw err;
     }
   },
-}));
+  };
+});

@@ -32,6 +32,9 @@ export function PlayerBar() {
     cycleRepeat,
     setFullPlayerOpen,
     setQueueOpen,
+    hasRecoveredSession,
+    statusNotice,
+    resumeRecoveredSession,
   } = usePlayerShellStore();
 
   const navigate = useNavigate();
@@ -40,6 +43,22 @@ export function PlayerBar() {
 
   return (
     <div data-testid="persistent-player" className="relax-brushed-bar w-full shrink-0 bg-[#0d0d0d]/95 border-t border-white/[0.09] backdrop-blur-md">
+      {(hasRecoveredSession || statusNotice) && currentTrack && (
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-black/50 px-4 py-1 text-[11px] text-relax-text-secondary">
+          <span className="truncate">
+            {statusNotice ?? `Saved session ready: ${currentTrack.title}`}
+          </span>
+          {hasRecoveredSession && (
+            <button
+              type="button"
+              onClick={resumeRecoveredSession}
+              className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-semibold text-black hover:bg-[#e5e5e5]"
+            >
+              Resume
+            </button>
+          )}
+        </div>
+      )}
       {/* Mobile compact player */}
       <div className="md:hidden">
         {currentTrack ? (

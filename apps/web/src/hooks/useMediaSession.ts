@@ -1,84 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { usePlayerShellStore } from '../store/usePlayerShellStore';
 
-// Generate a real 1-second silent PCM WAV blob URL so mobile browsers
-// register an active audio session and display the OS media notification bar.
-function createSilentWavUrl(): string | null {
-  if (
-    typeof URL === 'undefined' ||
-    typeof URL.createObjectURL !== 'function' ||
-    typeof Blob === 'undefined'
-  ) {
-    return null;
-  }
-  const numSamples = 8000;
-  const buffer = new ArrayBuffer(44 + numSamples);
-  const view = new DataView(buffer);
-  const writeStr = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-  };
-  writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples, true);
-  writeStr(8, 'WAVE');
-  writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, 8000, true);
-  view.setUint32(28, 8000, true);
-  view.setUint16(32, 1, true);
-  view.setUint16(34, 8, true);
-  writeStr(36, 'data');
-  view.setUint32(40, numSamples, true);
-  new Uint8Array(buffer, 44).fill(128);
-  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
-}
-
 export function useMediaSession(): void {
   const currentTrack = usePlayerShellStore((s) => s.currentTrack);
   const isPlaying = usePlayerShellStore((s) => s.isPlaying);
   const positionMs = usePlayerShellStore((s) => s.positionMs);
   const durationMs = usePlayerShellStore((s) => s.durationMs);
   const lastPosSyncRef = useRef<number>(0);
-  const anchorAudioRef = useRef<HTMLAudioElement | null>(null);
-  const silentUrlRef = useRef<string | null>(null);
-
-  // Keep a lightweight silent audio anchor active while playing so mobile browsers
-  // maintain the OS media notification bar and background audio focus.
-  useEffect(() => {
-    if (typeof Audio === 'undefined') return;
-    if (!anchorAudioRef.current) {
-      const url = createSilentWavUrl();
-      if (!url) return;
-      silentUrlRef.current = url;
-      const audio = new Audio(url);
-      audio.loop = true;
-      audio.volume = 0.001;
-      audio.setAttribute('playsinline', 'true');
-      anchorAudioRef.current = audio;
-    }
-    const audio = anchorAudioRef.current;
-    if (isPlaying && currentTrack) {
-      void audio.play().catch(() => {
-        // Autoplay may be blocked until user gesture; playback itself is user-initiated
-      });
-    } else {
-      audio.pause();
-    }
-  }, [isPlaying, currentTrack]);
-
-  useEffect(() => {
-    return () => {
-      if (anchorAudioRef.current) {
-        anchorAudioRef.current.pause();
-        anchorAudioRef.current = null;
-      }
-      if (silentUrlRef.current && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-        URL.revokeObjectURL(silentUrlRef.current);
-        silentUrlRef.current = null;
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;

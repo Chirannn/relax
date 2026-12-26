@@ -1,0 +1,83 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const mobileDir = process.cwd();
+const androidDir = path.join(mobileDir, 'android');
+const appSrcDir = path.join(androidDir, 'app', 'src', 'main');
+const pkgDir = path.join(appSrcDir, 'java', 'com', 'relax', 'app');
+
+fs.mkdirSync(pkgDir, { recursive: true });
+for (const file of ['RelaxMediaService.kt', 'RelaxAudioPlugin.kt']) {
+  fs.copyFileSync(
+    path.join(mobileDir, 'native-android', file),
+    path.join(pkgDir, file),
+  );
+}
+
+// 1. Add Media3 dependencies to app/build.gradle
+const appGradlePath = path.join(androidDir, 'app', 'build.gradle');
+let appGradle = fs.readFileSync(appGradlePath, 'utf8');
+if (!appGradle.includes('media3-exoplayer')) {
+  appGradle = appGradle.replace(
+    /dependencies\s*\{/,
+    `dependencies {\n    implementation "androidx.media3:media3-exoplayer:1.4.1"\n    implementation "androidx.media3:media3-session:1.4.1"`,
+  );
+  fs.writeFileSync(appGradlePath, appGradle);
+}
+
+// 2. Patch AndroidManifest.xml with foreground media playback permissions & RelaxMediaService
+const manifestPath = path.join(appSrcDir, 'AndroidManifest.xml');
+let manifest = fs.readFileSync(manifestPath, 'utf8');
+const perms = [
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  'android.permission.WAKE_LOCK',
+];
+for (const perm of perms) {
+  if (!manifest.includes(perm)) {
+    manifest = manifest.replace(
+      '<application',
+      `<uses-permission android:name="${perm}" />\n    <application`,
+    );
+  }
+}
+if (!manifest.includes('RelaxMediaService')) {
+  manifest = manifest.replace(
+    '</application>',
+    `    <service
+            android:name=".RelaxMediaService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    </application>`,
+  );
+}
+fs.writeFileSync(manifestPath, manifest);
+
+// 3. Register RelaxAudioPlugin in MainActivity
+const mainActivityJava = path.join(pkgDir, 'MainActivity.java');
+const mainActivityKt = path.join(pkgDir, 'MainActivity.kt');
+if (fs.existsSync(mainActivityJava)) {
+  let src = fs.readFileSync(mainActivityJava, 'utf8');
+  if (!src.includes('RelaxAudioPlugin')) {
+    src = src.replace(
+      'public class MainActivity extends BridgeActivity {}',
+      `import android.os.Bundle;\n\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(RelaxAudioPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}`,
+    );
+    fs.writeFileSync(mainActivityJava, src);
+  }
+} else if (fs.existsSync(mainActivityKt)) {
+  let src = fs.readFileSync(mainActivityKt, 'utf8');
+  if (!src.includes('RelaxAudioPlugin')) {
+    src = src.replace(
+      'class MainActivity : BridgeActivity()',
+      `import android.os.Bundle\n\nclass MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        registerPlugin(RelaxAudioPlugin::class.java)\n        super.onCreate(savedInstanceState)\n    }\n}`,
+    );
+    fs.writeFileSync(mainActivityKt, src);
+  }
+}
+
+console.log('Applied Android Media3 overlay successfully.');

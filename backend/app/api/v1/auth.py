@@ -3,6 +3,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -94,6 +96,114 @@ class SessionOut(BaseModel):
 class RevokeSessionIn(BaseModel):
     sessionId: str | None = None
     revokeAll: bool = False
+
+
+class GoogleIdTokenIn(BaseModel):
+    idToken: str = Field(..., min_length=20, max_length=4096)
+    nonce: str | None = Field(default=None, max_length=256)
+    rememberMe: bool = True
+    deviceName: str = Field(default="Web Browser", max_length=120)
+    platform: str = Field(default="web", max_length=32)
+
+
+@auth_router.get("/google/status")
+def get_google_auth_status() -> dict[str, object]:
+    settings = get_settings()
+    configured = bool(settings.google_client_id.strip())
+    return {
+        "configured": configured,
+        "clientId": settings.google_client_id.strip() if configured else None,
+    }
+
+
+@auth_router.post("/google/token", response_model=AuthResponseOut)
+def login_with_google_token(
+    body: GoogleIdTokenIn,
+    request: Request,
+    response: Response,
+    db: DBSession,
+) -> AuthResponseOut:
+    settings = get_settings()
+    client_id = settings.google_client_id.strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Sign-In is not configured on this server (missing GOOGLE_CLIENT_ID).",
+        )
+
+    client_ip = request.client.host if request.client else "unknown"
+    if not auth_rate_limiter.allow(f"google:{client_ip}", max_requests=20, window_seconds=300):
+        raise HTTPException(status_code=429, detail="Too many authentication attempts. Try again later.")
+
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            body.idToken,
+            google_requests.Request(),
+            client_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired Google ID token.") from exc
+
+    iss = str(claims.get("iss", ""))
+    sub = str(claims.get("sub", "")).strip()
+    email = str(claims.get("email", "")).strip().lower()
+    email_verified = bool(claims.get("email_verified"))
+    token_nonce = claims.get("nonce")
+
+    if iss not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(status_code=401, detail="Invalid Google token issuer.")
+    if body.nonce and token_nonce != body.nonce:
+        raise HTTPException(status_code=401, detail="Google token nonce mismatch.")
+    if not sub or not email or not email_verified:
+        raise HTTPException(status_code=401, detail="Verified Google account identity is required.")
+
+    user = db.scalar(select(UserModel).where(UserModel.google_sub == sub))
+    if not user:
+        existing_email_user = db.scalar(select(UserModel).where(UserModel.email == email))
+        if existing_email_user:
+            raise HTTPException(
+                status_code=409,
+                detail="An existing account uses this email. Sign in with your password to link Google.",
+            )
+        user = UserModel(
+            id=f"usr_{uuid.uuid4().hex[:16]}",
+            email=email,
+            password_hash=hash_password(generate_secure_token(32)),
+            google_sub=sub,
+            auth_provider="google",
+            is_verified=True,
+            is_active=True,
+        )
+        db.add(user)
+        db.flush()
+        display_name = str(claims.get("name") or email.split("@", 1)[0])[:120]
+        db.add(
+            UserProfileModel(
+                user_id=user.id,
+                display_name=display_name,
+                artwork_url=str(claims.get("picture") or "") or None,
+                visibility="private",
+            )
+        )
+        db.add(UserPrivacySettingsModel(user_id=user.id))
+
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Account is disabled.")
+
+    sess, raw_token = _issue_session(db, response, user, body.deviceName, body.platform, body.rememberMe)
+    log_security_event(db, "google_login_success", user_id=user.id, ip_address=client_ip)
+    db.commit()
+    profile = db.scalar(select(UserProfileModel).where(UserProfileModel.user_id == user.id))
+    return AuthResponseOut(
+        userId=user.id,
+        displayName=profile.display_name if profile else user.email,
+        email=user.email,
+        isVerified=user.is_verified,
+        sessionId=sess.id,
+        accessToken=raw_token,
+        expiresAt=sess.expires_at.isoformat(),
+        emailDeliveryConfigured=is_email_delivery_configured(),
+    )
 
 
 def _normalize_email(email: str) -> str:

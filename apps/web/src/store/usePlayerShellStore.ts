@@ -10,6 +10,51 @@ import type {
 } from '@relax/shared-types';
 import { youtubePlayerBridge } from '../services/youtubePlayerBridge';
 
+const SNAPSHOT_KEY_PREFIX = 'relax.playback.snapshot.v2.';
+const SESSION_ID = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+interface PersistedPlaybackSnapshot {
+  track: Track | null;
+  queue: Track[];
+  queueIndex: number;
+  positionMs: number;
+  durationMs: number;
+  status: PlaybackStatus;
+  shuffle: boolean;
+  repeatMode: RepeatMode;
+  volume: number;
+  isMuted: boolean;
+  playbackSpeed: number;
+  sessionId: string;
+  updatedAt: number;
+  profileId: string;
+}
+
+function getActiveProfileKey(): string {
+  if (typeof localStorage === 'undefined') return 'guest';
+  return localStorage.getItem('relax.activeProfileId.v1') || 'guest';
+}
+
+function loadPlaybackSnapshot(profileId = getActiveProfileKey()): PersistedPlaybackSnapshot | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${SNAPSHOT_KEY_PREFIX}${profileId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as PersistedPlaybackSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function savePlaybackSnapshot(snapshot: PersistedPlaybackSnapshot): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(`${SNAPSHOT_KEY_PREFIX}${snapshot.profileId}`, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 function isYouTubeTrack(track: Track | null | undefined): track is Track {
   return Boolean(track && (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe'));
 }
@@ -35,6 +80,8 @@ export interface PlayerShellStore {
   isFullPlayerOpen: boolean;
   isQueueOpen: boolean;
   statusNotice: string | null;
+  hasRecoveredSession: boolean;
+  playbackSpeed: number;
 
   selectTrack: (track: Track) => void;
   playCollection: (tracks: Track[], startIndex?: number) => void;
@@ -44,6 +91,7 @@ export interface PlayerShellStore {
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   togglePlayPause: () => void;
+  resumeRecoveredSession: () => void;
   nextTrack: () => void;
   previousTrack: () => void;
   seek: (positionMs: number) => void;
@@ -54,11 +102,63 @@ export interface PlayerShellStore {
   setFullPlayerOpen: (open: boolean) => void;
   setQueueOpen: (open: boolean) => void;
   clearStatusNotice: () => void;
+  persistSnapshotNow: () => void;
+  restoreForProfile: (profileId: string) => void;
 }
 
 const initialState = playbackController.getState();
+const initialSnapshot = loadPlaybackSnapshot();
 
 export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
+  let lastSavedAt = 0;
+
+  const persistSnapshotNow = () => {
+    const state = get();
+    if (!state) return;
+    lastSavedAt = Date.now();
+    savePlaybackSnapshot({
+      track: state.currentTrack,
+      queue: state.queue.map((q) => q.track),
+      queueIndex: 0,
+      positionMs: state.positionMs,
+      durationMs: state.durationMs,
+      status: state.isPlaying ? 'playing' : state.currentTrack ? 'paused' : 'idle',
+      shuffle: state.shuffle,
+      repeatMode: state.repeatMode,
+      volume: state.volume,
+      isMuted: state.isMuted,
+      playbackSpeed: state.playbackSpeed,
+      sessionId: SESSION_ID,
+      updatedAt: lastSavedAt,
+      profileId: getActiveProfileKey(),
+    });
+  };
+
+  const maybePersistThrottled = () => {
+    if (Date.now() - lastSavedAt >= 3000) {
+      persistSnapshotNow();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    const handleSave = () => persistSnapshotNow();
+    window.addEventListener('pagehide', handleSave);
+    window.addEventListener('beforeunload', handleSave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') handleSave();
+    });
+    window.addEventListener('offline', () => {
+      if (get().isPlaying && get().currentTrack?.sourceType === 'stream') {
+        set({ statusNotice: 'Network offline — playback may pause until connection returns.' });
+      }
+    });
+    window.addEventListener('online', () => {
+      if (get().statusNotice?.includes('Network offline')) {
+        set({ statusNotice: null });
+      }
+    });
+  }
+
   playbackController.subscribe((pbState, upcomingQueue) => {
     const activeTrack = get()?.currentTrack;
     if (isYouTubeTrack(activeTrack) && pbState.currentTrack?.id !== activeTrack.id) {
@@ -81,6 +181,7 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       error: pbState.error,
       statusNotice: pbState.error ? pbState.error.message : null,
     });
+    maybePersistThrottled();
   });
 
   youtubePlayerBridge.setCallbacks({
@@ -98,6 +199,7 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         positionMs,
         durationMs: durationMs > 0 ? durationMs : state.durationMs,
       }));
+      maybePersistThrottled();
     },
     onEnded: () => {
       if (!isYouTubeTrack(get().currentTrack)) return;
@@ -136,24 +238,36 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     },
   });
 
+  const recoveredTrack = initialState.currentTrack ?? initialSnapshot?.track ?? null;
+  if (!initialState.currentTrack && initialSnapshot?.track) {
+    playbackController.queue.restore(initialSnapshot.track, initialSnapshot.queue ?? []);
+    playbackController.setVolume(initialSnapshot.volume ?? 0.85);
+    playbackController.setShuffle(Boolean(initialSnapshot.shuffle));
+    playbackController.queue.setRepeatMode(initialSnapshot.repeatMode ?? 'off');
+  }
+
   return {
-    status: initialState.status,
-    currentTrack: initialState.currentTrack,
+    status: recoveredTrack ? 'paused' : initialState.status,
+    currentTrack: recoveredTrack,
     currentQueueEntryId: initialState.currentQueueEntryId,
     queue: playbackController.queue.getUpcoming(),
-    isPlaying: initialState.isPlaying,
-    isBuffering: initialState.isBuffering,
-    positionMs: initialState.positionMs,
+    isPlaying: false,
+    isBuffering: false,
+    positionMs: initialState.currentTrack ? initialState.positionMs : (initialSnapshot?.positionMs ?? 0),
     bufferedMs: initialState.bufferedMs,
-    durationMs: initialState.durationMs,
-    volume: initialState.volume,
-    isMuted: initialState.isMuted,
-    shuffle: initialState.shuffle,
-    repeatMode: initialState.repeatMode,
+    durationMs: initialState.currentTrack
+      ? initialState.durationMs
+      : (initialSnapshot?.durationMs ?? recoveredTrack?.durationMs ?? 0),
+    volume: initialSnapshot?.volume ?? initialState.volume,
+    isMuted: initialSnapshot?.isMuted ?? initialState.isMuted,
+    shuffle: initialSnapshot?.shuffle ?? initialState.shuffle,
+    repeatMode: initialSnapshot?.repeatMode ?? initialState.repeatMode,
     error: initialState.error,
     isFullPlayerOpen: false,
     isQueueOpen: false,
     statusNotice: null,
+    hasRecoveredSession: Boolean(recoveredTrack),
+    playbackSpeed: initialSnapshot?.playbackSpeed ?? 1,
 
     selectTrack: (track) => {
       void import('./useRecommendationStore').then((m) =>
@@ -240,13 +354,43 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         if (get().isPlaying) {
           youtubePlayerBridge.pause();
           set({ isPlaying: false, status: 'paused' });
+          persistSnapshotNow();
+        } else {
+          set({ hasRecoveredSession: false });
+          if (!youtubePlayerBridge.hasLoadedTrack(current.id)) {
+            set({ isPlaying: true, isBuffering: true, status: 'buffering' });
+            void youtubePlayerBridge.loadAndPlay(current, get().volume, get().isMuted, get().positionMs);
+          } else {
+            youtubePlayerBridge.play();
+            set({ isPlaying: true, status: 'playing' });
+          }
+          persistSnapshotNow();
+        }
+        return;
+      }
+      set({ hasRecoveredSession: false });
+      void playbackController.togglePlayPause();
+      persistSnapshotNow();
+    },
+
+    resumeRecoveredSession: () => {
+      const current = get().currentTrack;
+      if (!current) return;
+      set({ hasRecoveredSession: false });
+      if (isYouTubeTrack(current)) {
+        if (!youtubePlayerBridge.hasLoadedTrack(current.id)) {
+          set({ isPlaying: true, isBuffering: true, status: 'buffering' });
+          void youtubePlayerBridge.loadAndPlay(current, get().volume, get().isMuted, get().positionMs);
         } else {
           youtubePlayerBridge.play();
           set({ isPlaying: true, status: 'playing' });
         }
         return;
       }
-      void playbackController.togglePlayPause();
+      void playbackController.playTrack(current).then(() => {
+        const pos = get().positionMs;
+        if (pos > 0) playbackController.seek(pos);
+      });
     },
 
     nextTrack: () => {
@@ -348,5 +492,43 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     setFullPlayerOpen: (open) => set({ isFullPlayerOpen: open }),
     setQueueOpen: (open) => set({ isQueueOpen: open }),
     clearStatusNotice: () => set({ statusNotice: null }),
+    persistSnapshotNow,
+    restoreForProfile: (profileId) => {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('relax.activeProfileId.v1', profileId);
+      }
+      youtubePlayerBridge.stop();
+      playbackController.engine.pause();
+      const snap = loadPlaybackSnapshot(profileId);
+      if (snap?.track) {
+        playbackController.queue.restore(snap.track, snap.queue ?? []);
+        set({
+          currentTrack: snap.track,
+          queue: playbackController.queue.getUpcoming(),
+          status: 'paused',
+          isPlaying: false,
+          isBuffering: false,
+          positionMs: snap.positionMs ?? 0,
+          durationMs: snap.durationMs ?? snap.track.durationMs ?? 0,
+          shuffle: Boolean(snap.shuffle),
+          repeatMode: snap.repeatMode ?? 'off',
+          volume: snap.volume ?? 0.85,
+          isMuted: Boolean(snap.isMuted),
+          hasRecoveredSession: true,
+        });
+      } else {
+        playbackController.clearQueue();
+        set({
+          currentTrack: null,
+          queue: [],
+          status: 'idle',
+          isPlaying: false,
+          isBuffering: false,
+          positionMs: 0,
+          durationMs: 0,
+          hasRecoveredSession: false,
+        });
+      }
+    },
   };
 });

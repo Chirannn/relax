@@ -3,6 +3,7 @@ import { EyeOff, Radio } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
+import { LanguageOnboardingCard } from '../components/onboarding/LanguageOnboardingCard';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { playbackController, usePlayerShellStore } from '../store/usePlayerShellStore';
@@ -58,6 +59,8 @@ export function HomePage() {
             </div>
           )}
         </header>
+
+        <LanguageOnboardingCard />
 
         {recentHistory.length > 0 && (
           <Section title="Recently Played" subtitle="Tracks from your current session">

@@ -1,15 +1,84 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { Badge, Button, Checkbox, Container, Divider, IconButton, Input, Panel } from '@relax/ui';
 import { streamingApiClient } from '../store/useStreamingStore';
 import { useAuthStore } from '../store/useAuthStore';
 
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: {
+            client_id: string;
+            callback: (res: { credential?: string }) => void;
+          }) => void;
+          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+        };
+      };
+    };
+  }
+}
+
 type AuthMode = 'login' | 'forgot';
 
 export function AuthPage() {
   const navigate = useNavigate();
-  const { status, user, busy, error, login, logout, clearError } = useAuthStore();
+  const {
+    status,
+    user,
+    googleConfigured,
+    googleClientId,
+    busy,
+    error,
+    login,
+    loginWithGoogle,
+    checkGoogleConfig,
+    logout,
+    clearError,
+  } = useAuthStore();
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    void checkGoogleConfig();
+  }, [checkGoogleConfig]);
+
+  useEffect(() => {
+    if (!googleConfigured || !googleClientId || !googleBtnRef.current) return;
+    const renderGoogleBtn = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (res) => {
+          if (res.credential) {
+            void loginWithGoogle(res.credential, true).then(() => navigate('/settings'));
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'filled_black',
+        size: 'large',
+        shape: 'pill',
+        width: 320,
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGoogleBtn();
+      return;
+    }
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (!existing) {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = renderGoogleBtn;
+      document.head.appendChild(script);
+    }
+  }, [googleConfigured, googleClientId, loginWithGoogle, navigate]);
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
@@ -191,6 +260,23 @@ export function AuthPage() {
               <Button type="submit" variant="primary" className="w-full" disabled={busy}>
                 {busy ? 'Signing in...' : 'Sign In'}
               </Button>
+
+              <div className="pt-2 space-y-2">
+                <Divider />
+                {googleConfigured ? (
+                  <div ref={googleBtnRef} className="flex justify-center pt-1" />
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled
+                    title="Configure GOOGLE_CLIENT_ID on the backend to enable Sign in with Google"
+                  >
+                    Sign in with Google (Requires GOOGLE_CLIENT_ID)
+                  </Button>
+                )}
+              </div>
             </form>
           )}
 

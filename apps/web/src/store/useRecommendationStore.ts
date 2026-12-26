@@ -19,10 +19,47 @@ import { useLibraryStore } from './useLibraryStore';
 import { useLocalMusicStore } from './useLocalMusicStore';
 import { playbackController } from './usePlayerShellStore';
 import { streamingApiClient } from './useStreamingStore';
+import { classifyTrackLanguage, filterTracksByLanguage } from '../services/languageClassifier';
 
 const PROFILE_KEY = 'relax.recommendation.profile.v1';
 const AUTOPLAY_KEY = 'relax.recommendation.autoplay.v1';
 const PLAYED_TRACKS_KEY = 'relax.recommendation.playedTracks.v1';
+const PREFS_KEY = 'relax.preferences.v2';
+
+interface UserMusicPreferences {
+  preferredLanguages: string[];
+  favoriteArtists: string[];
+  preferredGenres: string[];
+  strictLanguageFiltering: boolean;
+  onboardingCompleted: boolean;
+}
+
+const DEFAULT_MUSIC_PREFS: UserMusicPreferences = {
+  preferredLanguages: [],
+  favoriteArtists: [],
+  preferredGenres: [],
+  strictLanguageFiltering: true,
+  onboardingCompleted: false,
+};
+
+function loadMusicPrefs(): UserMusicPreferences {
+  if (typeof localStorage === 'undefined') return DEFAULT_MUSIC_PREFS;
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? { ...DEFAULT_MUSIC_PREFS, ...(JSON.parse(raw) as Partial<UserMusicPreferences>) } : DEFAULT_MUSIC_PREFS;
+  } catch {
+    return DEFAULT_MUSIC_PREFS;
+  }
+}
+
+function saveMusicPrefs(prefs: UserMusicPreferences): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 const behaviorAnalyzer = new BehaviorAnalyzer();
 const hybridRanker = new HybridRanker();
@@ -75,6 +112,11 @@ interface RecommendationState {
   profile: UserTasteProfile;
   playedTracks: Track[];
   autoplayEnabled: boolean;
+  preferredLanguages: string[];
+  favoriteArtists: string[];
+  preferredGenres: string[];
+  strictLanguageFiltering: boolean;
+  onboardingCompleted: boolean;
   dailyMixes: DailyMixCollection[];
   weeklyDiscovery: RecommendationItem[];
   madeForYou: RecommendationItem[];
@@ -86,16 +128,28 @@ interface RecommendationState {
   setPersonalizationEnabled: (enabled: boolean) => void;
   setExplorationMode: (mode: ExplorationMode) => void;
   setAutoplayEnabled: (enabled: boolean) => void;
+  setPreferredLanguages: (languages: string[]) => void;
+  setFavoriteArtists: (artists: string[]) => void;
+  setPreferredGenres: (genres: string[]) => void;
+  setStrictLanguageFiltering: (strict: boolean) => void;
+  completeOnboarding: () => void;
   hideTrack: (trackId: string) => void;
   hideArtist: (artistName: string) => void;
   resetTasteProfile: () => void;
   triggerAutoplayIfNeeded: () => void;
 }
 
+const initialPrefs = loadMusicPrefs();
+
 export const useRecommendationStore = create<RecommendationState>((set, get) => ({
   profile: loadProfile(),
   playedTracks: loadPlayedTracks(),
   autoplayEnabled: loadAutoplay(),
+  preferredLanguages: initialPrefs.preferredLanguages,
+  favoriteArtists: initialPrefs.favoriteArtists,
+  preferredGenres: initialPrefs.preferredGenres,
+  strictLanguageFiltering: initialPrefs.strictLanguageFiltering,
+  onboardingCompleted: initialPrefs.onboardingCompleted,
   dailyMixes: [],
   weeklyDiscovery: [],
   madeForYou: [],
@@ -141,12 +195,21 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     const localPool = useLocalMusicStore.getState().tracks.map((t) => toSharedTrack(t));
     const likedPool = useLibraryStore.getState().likedTracks;
     const playedPool = get().playedTracks;
-    const profile = get().profile;
+    const {
+      profile,
+      preferredLanguages,
+      favoriteArtists,
+      preferredGenres,
+      strictLanguageFiltering,
+    } = get();
 
     const hasUserSignals =
       likedPool.length > 0 ||
       playedPool.length > 0 ||
       localPool.length > 0 ||
+      preferredLanguages.length > 0 ||
+      favoriteArtists.length > 0 ||
+      preferredGenres.length > 0 ||
       Object.keys(profile.artistAffinities).length > 0 ||
       Object.keys(profile.genreAffinities).length > 0;
 
@@ -155,42 +218,85 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       return;
     }
 
-    const affinityArtists = new Set(
-      Object.keys(profile.artistAffinities).map((a) => a.toLowerCase()),
-    );
-    const affinityGenres = new Set(
-      Object.keys(profile.genreAffinities).map((g) => g.toLowerCase()),
-    );
+    const affinityArtists = new Set([
+      ...Object.keys(profile.artistAffinities).map((a) => a.toLowerCase()),
+      ...favoriteArtists.map((a) => a.toLowerCase()),
+    ]);
+    const affinityGenres = new Set([
+      ...Object.keys(profile.genreAffinities).map((g) => g.toLowerCase()),
+      ...preferredGenres.map((g) => g.toLowerCase()),
+    ]);
     const discoveryPool = useDiscoveryStore
       .getState()
       .homeSections.flatMap((s) => s.tracks)
       .filter((t) => {
         const artistMatch = t.artists.some((a) => affinityArtists.has(a.name.toLowerCase()));
         const genreMatch = Boolean(t.genre && affinityGenres.has(t.genre.toLowerCase()));
-        return artistMatch || genreMatch;
+        const langMatch =
+          preferredLanguages.length > 0 &&
+          preferredLanguages.some(
+            (l) => l.toLowerCase() === (classifyTrackLanguage(t).language ?? '').toLowerCase(),
+          );
+        return artistMatch || genreMatch || langMatch;
       });
 
     const poolMap = new Map<string, Track>();
     for (const t of [...likedPool, ...playedPool, ...localPool, ...discoveryPool]) {
       if (!poolMap.has(t.id)) poolMap.set(t.id, t);
     }
-    const pool = Array.from(poolMap.values());
+    const rawPool = Array.from(poolMap.values());
+    // Apply strict language filtering and unwanted-provider removal BEFORE ranking
+    const pool = filterTracksByLanguage(
+      rawPool,
+      preferredLanguages,
+      strictLanguageFiltering,
+      profile.dislikedTrackIds,
+      profile.blockedArtistNames,
+    );
     if (pool.length === 0) {
       set({ dailyMixes: [], weeklyDiscovery: [], madeForYou: [] });
       return;
     }
 
     const recentIds = new Set(playbackController.history.getEntries().map((e) => e.track.id));
+    const favArtistSet = new Set(favoriteArtists.map((a) => a.toLowerCase()));
+    const prefGenreSet = new Set(preferredGenres.map((g) => g.toLowerCase()));
+    const primaryLang = preferredLanguages[0]?.toLowerCase() ?? '';
+    const secondaryLangs = new Set(preferredLanguages.slice(1).map((l) => l.toLowerCase()));
 
-    const madeForYou = hybridRanker.rankCandidates(pool, profile, {
-      limit: 12,
-      recentTrackIds: recentIds,
-    });
+    // Weight priority: 35% language, 25% favorite artist, 20% listening preference, 10% genre, 10% new release
+    const applyPriorityWeights = (items: RecommendationItem[]): RecommendationItem[] =>
+      items
+        .map((item) => {
+          const lang = (classifyTrackLanguage(item.track).language ?? '').toLowerCase();
+          const langScore = lang && lang === primaryLang ? 1 : secondaryLangs.has(lang) ? 0.75 : 0;
+          const artistScore = item.track.artists.some((a) => favArtistSet.has(a.name.toLowerCase())) ? 1 : 0;
+          const genreScore = item.track.genre && prefGenreSet.has(item.track.genre.toLowerCase()) ? 1 : 0;
+          const listeningScore = Math.min(1, Math.max(0, item.score));
+          const newReleaseScore = item.track.album?.releaseDate ? 0.5 : 0;
+          const weighted =
+            0.35 * langScore +
+            0.25 * artistScore +
+            0.20 * listeningScore +
+            0.10 * genreScore +
+            0.10 * newReleaseScore;
+          return { ...item, score: Number(weighted.toFixed(4)) };
+        })
+        .sort((a, b) => b.score - a.score);
 
-    const weeklyDiscovery = hybridRanker.rankCandidates(
-      pool.filter((t) => !recentIds.has(t.id)),
-      { ...profile, explorationMode: 'discover_new' },
-      { limit: 12, recentTrackIds: recentIds },
+    const madeForYou = applyPriorityWeights(
+      hybridRanker.rankCandidates(pool, profile, {
+        limit: 12,
+        recentTrackIds: recentIds,
+      }),
+    );
+
+    const weeklyDiscovery = applyPriorityWeights(
+      hybridRanker.rankCandidates(
+        pool.filter((t) => !recentIds.has(t.id)),
+        { ...profile, explorationMode: 'discover_new' },
+        { limit: 12, recentTrackIds: recentIds },
+      ),
     );
 
     const dailyMixes = mixGenerator.generateDailyMixes(
@@ -231,6 +337,71 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       localStorage.setItem(AUTOPLAY_KEY, String(enabled));
     }
     set({ autoplayEnabled: enabled });
+  },
+
+  setPreferredLanguages: (preferredLanguages) => {
+    const next: UserMusicPreferences = {
+      preferredLanguages,
+      favoriteArtists: get().favoriteArtists,
+      preferredGenres: get().preferredGenres,
+      strictLanguageFiltering: get().strictLanguageFiltering,
+      onboardingCompleted: get().onboardingCompleted,
+    };
+    saveMusicPrefs(next);
+    set({ preferredLanguages });
+    get().refreshRecommendations();
+  },
+
+  setFavoriteArtists: (favoriteArtists) => {
+    const next: UserMusicPreferences = {
+      preferredLanguages: get().preferredLanguages,
+      favoriteArtists,
+      preferredGenres: get().preferredGenres,
+      strictLanguageFiltering: get().strictLanguageFiltering,
+      onboardingCompleted: get().onboardingCompleted,
+    };
+    saveMusicPrefs(next);
+    set({ favoriteArtists });
+    get().refreshRecommendations();
+  },
+
+  setPreferredGenres: (preferredGenres) => {
+    const next: UserMusicPreferences = {
+      preferredLanguages: get().preferredLanguages,
+      favoriteArtists: get().favoriteArtists,
+      preferredGenres,
+      strictLanguageFiltering: get().strictLanguageFiltering,
+      onboardingCompleted: get().onboardingCompleted,
+    };
+    saveMusicPrefs(next);
+    set({ preferredGenres });
+    get().refreshRecommendations();
+  },
+
+  setStrictLanguageFiltering: (strictLanguageFiltering) => {
+    const next: UserMusicPreferences = {
+      preferredLanguages: get().preferredLanguages,
+      favoriteArtists: get().favoriteArtists,
+      preferredGenres: get().preferredGenres,
+      strictLanguageFiltering,
+      onboardingCompleted: get().onboardingCompleted,
+    };
+    saveMusicPrefs(next);
+    set({ strictLanguageFiltering });
+    get().refreshRecommendations();
+  },
+
+  completeOnboarding: () => {
+    const next: UserMusicPreferences = {
+      preferredLanguages: get().preferredLanguages,
+      favoriteArtists: get().favoriteArtists,
+      preferredGenres: get().preferredGenres,
+      strictLanguageFiltering: get().strictLanguageFiltering,
+      onboardingCompleted: true,
+    };
+    saveMusicPrefs(next);
+    set({ onboardingCompleted: true });
+    get().refreshRecommendations();
   },
 
   hideTrack: (trackId) => {

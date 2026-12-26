@@ -35,3 +35,19 @@ def test_protected_endpoints_reject_unauthenticated_requests() -> None:
     ):
         resp = client.get(path)
         assert resp.status_code == 401, f"Expected 401 for {path}, got {resp.status_code}"
+
+
+def test_client_guest_id_cannot_authenticate_backend() -> None:
+    resp = client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": "Bearer guest_client_generated_id"},
+    )
+    assert resp.status_code == 401
+
+
+def test_google_token_endpoint_requires_configured_client_id() -> None:
+    resp = client.post(
+        "/api/v1/auth/google/token",
+        json={"idToken": "x" * 32},
+    )
+    assert resp.status_code in (401, 503)

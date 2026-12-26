@@ -47,6 +47,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          node native-android/apply-android-overlay.mjs
 
       - name: Build Debug APK
         working-directory: apps/mobile/android

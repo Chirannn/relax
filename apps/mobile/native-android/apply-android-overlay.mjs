@@ -7,7 +7,7 @@ const appSrcDir = path.join(androidDir, 'app', 'src', 'main');
 const pkgDir = path.join(appSrcDir, 'java', 'com', 'relax', 'app');
 
 fs.mkdirSync(pkgDir, { recursive: true });
-for (const file of ['RelaxMediaService.kt', 'RelaxAudioPlugin.kt']) {
+for (const file of ['RelaxMediaService.java', 'RelaxAudioPlugin.java']) {
   fs.copyFileSync(
     path.join(mobileDir, 'native-android', file),
     path.join(pkgDir, file),

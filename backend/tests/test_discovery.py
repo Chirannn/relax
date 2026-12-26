@@ -45,7 +45,7 @@ def test_trending_and_feedback_filtering_with_mocked_provider() -> None:
     ]
 
     with (
-        patch.dict(provider_registry._enabled, {"spotify": True, "youtube": True}),
+        patch.dict(provider_registry._enabled, {"audius": False, "spotify": True}),
         patch.object(
             provider_registry,
             "search",
@@ -56,7 +56,7 @@ def test_trending_and_feedback_filtering_with_mocked_provider() -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["available"] is True
-        assert data["source"] == "spotify+youtube"
+        assert data["source"] == "multi-provider"
         assert len(data["tracks"]) == 2
 
         hidden_id = data["tracks"][0]["id"]

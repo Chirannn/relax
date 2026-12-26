@@ -14,7 +14,6 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useLyricsStore } from '../../store/useLyricsStore';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { useSpokenAudioStore } from '../../store/useSpokenAudioStore';
-import { YouTubeEmbedPlayer } from '../player/YouTubeEmbedPlayer';
 
 export function FullPlayerModal() {
   const navigate = useNavigate();
@@ -56,16 +55,12 @@ export function FullPlayerModal() {
       className="max-w-md"
     >
       <div className="w-full rounded-2xl border border-[#292929] bg-[#101010] p-5 space-y-5">
-        {currentTrack?.providerId === 'youtube' ? (
-          <YouTubeEmbedPlayer track={currentTrack} />
-        ) : (
-          <AlbumArtwork
-            src={currentTrack?.artworkUrl ?? currentTrack?.album?.artworkUrl}
-            alt={currentTrack?.title ?? 'No track selected'}
-            className="w-full aspect-square rounded-xl"
-            priority
-          />
-        )}
+        <AlbumArtwork
+          src={currentTrack?.artworkUrl ?? currentTrack?.album?.artworkUrl}
+          alt={currentTrack?.title ?? 'No track selected'}
+          className="w-full aspect-square rounded-xl"
+          priority
+        />
 
         <div className="flex items-center justify-between gap-3 text-left">
           <div className="min-w-0 flex-1">
@@ -82,10 +77,6 @@ export function FullPlayerModal() {
             />
           )}
         </div>
-
-        {currentTrack && currentTrack.providerId !== 'youtube' && (
-          <YouTubeEmbedPlayer track={currentTrack} />
-        )}
 
         <ProgressControl
           positionMs={positionMs}

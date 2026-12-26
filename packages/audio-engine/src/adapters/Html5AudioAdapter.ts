@@ -31,6 +31,7 @@ export class Html5AudioAdapter implements PlatformAudioAdapter {
       throw new Error('HTML5 Audio is not supported in this environment.');
     }
     this.audio.preload = 'metadata';
+    this.audio.crossOrigin = 'anonymous';
     this.attachListeners(this.audio);
     return this.audio;
   }

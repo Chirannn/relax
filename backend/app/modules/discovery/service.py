@@ -181,32 +181,30 @@ class DiscoveryService:
 
         now_iso = datetime.now(UTC).isoformat()
         query = f"{genre} trending music" if genre else "top trending music"
-        spotify_enabled = provider_registry._enabled.get("spotify", False)
-        youtube_enabled = provider_registry._enabled.get("youtube", False)
-
-        if not spotify_enabled and not youtube_enabled:
-            return DiscoveryFeedSection(
-                id="trending-now",
-                title="Trending Now",
-                description="Live trending music from Spotify and YouTube.",
-                contentType="charts",
-                tracks=[],
-                source="spotify+youtube",
-                updatedAt=now_iso,
-                available=False,
-                error="Configure Spotify or YouTube API credentials to load live trending music.",
-            )
 
         try:
-            raw, failed = await provider_registry.search(query, limit=limit)
+            raw: list[NormalizedTrack] = []
+            failed: list[str] = []
+            if provider_registry._enabled.get("audius", False):
+                try:
+                    raw = await provider_registry.audius.get_trending(
+                        genre=genre, time_range=time_range, limit=limit
+                    )
+                except (httpx.HTTPError, ValueError):
+                    failed.append("audius")
+            if not raw:
+                search_tracks, search_failed = await provider_registry.search(query, limit=limit)
+                raw = search_tracks
+                failed.extend(f for f in search_failed if f not in failed)
+
             filtered = self.rank_and_filter(raw)
             section = DiscoveryFeedSection(
                 id="trending-now",
                 title="Trending Now" if not genre else f"Trending in {genre}",
-                description=f"Live {time_range}ly trending music via Spotify & YouTube.",
+                description=f"Live {time_range}ly trending audio tracks.",
                 contentType="charts",
                 tracks=filtered,
-                source="spotify+youtube",
+                source="multi-provider",
                 updatedAt=now_iso,
                 available=len(filtered) > 0,
                 error=f"Partial failure: {', '.join(failed)}" if failed else None,
@@ -220,10 +218,10 @@ class DiscoveryService:
             return DiscoveryFeedSection(
                 id="trending-now",
                 title="Trending Now",
-                description="Live trending music from Spotify and YouTube.",
+                description="Live trending audio tracks.",
                 contentType="charts",
                 tracks=[],
-                source="spotify+youtube",
+                source="multi-provider",
                 updatedAt=now_iso,
                 available=False,
                 error=str(exc),

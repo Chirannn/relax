@@ -3,6 +3,7 @@ import time
 from dataclasses import dataclass
 
 from app.core.config import get_settings
+from app.integrations.music_providers.audius import AudiusProvider
 from app.integrations.music_providers.base import (
     BaseMusicProvider,
     NormalizedTrack,
@@ -10,8 +11,9 @@ from app.integrations.music_providers.base import (
     ProviderSummarySchema,
     StreamResolutionSchema,
 )
+from app.integrations.music_providers.internet_archive import InternetArchiveProvider
+from app.integrations.music_providers.jamendo import JamendoProvider
 from app.integrations.music_providers.spotify import SpotifyProvider
-from app.integrations.music_providers.youtube import YouTubeProvider
 
 
 @dataclass
@@ -21,30 +23,42 @@ class _CacheEntry:
 
 
 class ProviderRegistryService:
-    """Authoritative online music provider registry (Spotify & YouTube only)."""
+    """Authoritative audio-only music provider registry (no video providers)."""
 
     def __init__(self) -> None:
         settings = get_settings()
+        self.audius = AudiusProvider()
+        self.internet_archive = InternetArchiveProvider()
+        self.jamendo = JamendoProvider()
         self.spotify = SpotifyProvider(
             client_id=settings.spotify_client_id,
             client_secret=settings.spotify_client_secret,
         )
+        # Kept only for legacy /youtube endpoint compatibility; never registered in audio streaming.
+        from app.integrations.music_providers.youtube import YouTubeProvider
+
         self.youtube = YouTubeProvider(api_key=settings.youtube_api_key)
         self._providers: dict[str, BaseMusicProvider] = {
+            "audius": self.audius,
+            "internet_archive": self.internet_archive,
+            "jamendo": self.jamendo,
             "spotify": self.spotify,
-            "youtube": self.youtube,
         }
         self._enabled: dict[str, bool] = {
+            "audius": True,
+            "internet_archive": True,
+            "jamendo": bool(self.jamendo.client_id),
             "spotify": self.spotify.is_configured or self.spotify.is_user_connected,
-            "youtube": self.youtube.is_configured,
         }
         self._status: dict[str, str] = {
+            "audius": "connected",
+            "internet_archive": "connected",
+            "jamendo": "connected" if self.jamendo.client_id else "configuration_required",
             "spotify": (
                 "connected"
                 if (self.spotify.is_configured or self.spotify.is_user_connected)
                 else "configuration_required"
             ),
-            "youtube": "connected" if self.youtube.is_configured else "configuration_required",
         }
         self._latencies: dict[str, int | None] = {}
         self._cache: dict[str, _CacheEntry] = {}
@@ -73,9 +87,8 @@ class ProviderRegistryService:
         self._status["spotify"] = "connected" if active else "configuration_required"
 
     def refresh_youtube_registration(self) -> None:
-        active = self.youtube.is_configured
-        self._enabled["youtube"] = active
-        self._status["youtube"] = "connected" if active else "configuration_required"
+        # YouTube video embeds are intentionally excluded from the audio-only streaming registry.
+        return None
 
     def set_enabled(self, provider_id: str, enabled: bool) -> ProviderSummarySchema | None:
         if provider_id not in self._providers:
@@ -89,7 +102,7 @@ class ProviderRegistryService:
             return ProviderHealthResult(
                 providerId=provider_id,
                 status="unsupported",
-                message="Only Spotify and YouTube are supported online music providers.",
+                message=f"Provider '{provider_id}' is not supported.",
             )
         res = await provider.check_health()
         self._status[provider_id] = res.status

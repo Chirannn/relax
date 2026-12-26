@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ExternalLink, History, Play, Trash2 } from 'lucide-react';
+import { History, Play, Trash2 } from 'lucide-react';
 import type { SearchResults, Track } from '@relax/shared-types';
 import { toSharedTrack } from '@relax/local-music';
 import {
   Badge,
   Button,
   Container,
-  Input,
   Panel,
   SearchInput,
   Section,
@@ -26,7 +25,6 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { usePlayerShellStore } from '../store/usePlayerShellStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
-import { streamingApiClient } from '../store/useStreamingStore';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'All' },
@@ -58,28 +56,7 @@ export function SearchPage() {
   const { searchHistory, addSearchHistory, clearSearchHistory } = useAppShellStore();
   const { tracks: localRecords } = useLocalMusicStore();
   const { playlists } = useLibraryStore();
-  const { currentTrack, isPlaying, selectTrack, togglePlayPause, setFullPlayerOpen } = usePlayerShellStore();
-  const [ytUrlInput, setYtUrlInput] = useState('');
-  const [ytImportError, setYtImportError] = useState<string | null>(null);
-  const [ytImporting, setYtImporting] = useState(false);
-
-  const handleImportYouTubeUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = ytUrlInput.trim();
-    if (!raw) return;
-    setYtImporting(true);
-    setYtImportError(null);
-    try {
-      const res = await streamingApiClient.importYouTubeUrl(raw);
-      selectTrack(res.track);
-      setFullPlayerOpen(true);
-      setYtUrlInput('');
-    } catch (err) {
-      setYtImportError(err instanceof Error ? err.message : 'Unable to import YouTube URL');
-    } finally {
-      setYtImporting(false);
-    }
-  };
+  const { currentTrack, isPlaying, selectTrack, togglePlayPause } = usePlayerShellStore();
   const {
     searchTracks: spotifyTracks,
     searchTotal: spotifyTotal,
@@ -236,31 +213,6 @@ export function SearchPage() {
           <p className="text-sm text-relax-text-secondary">
             No matching {activeCategory} found for &ldquo;{query}&rdquo;.
           </p>
-          {sourceFilter !== 'local' && (
-            <div className="space-y-3 mt-2">
-              <p className="text-xs text-relax-text-muted">
-                Zero-Credential Mode: Search directly on YouTube Music or paste any YouTube / YouTube Music song or playlist URL below to play in RELAX.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={`https://music.youtube.com/search?q=${encodeURIComponent(query)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded border border-relax-border bg-relax-bg-secondary px-3 py-1.5 text-xs text-relax-text hover:bg-relax-hover"
-                >
-                  Search &ldquo;{query}&rdquo; on YouTube Music <ExternalLink className="h-3 w-3" />
-                </a>
-                <a
-                  href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${query} official music`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded border border-relax-border bg-relax-bg-secondary px-3 py-1.5 text-xs text-relax-text hover:bg-relax-hover"
-                >
-                  Search on YouTube <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </div>
-          )}
         </Panel>
       );
     }
@@ -401,22 +353,6 @@ export function SearchPage() {
             ))}
           </div>
         </header>
-
-        <Panel className="space-y-2">
-          <form onSubmit={(e) => void handleImportYouTubeUrl(e)} className="flex flex-col sm:flex-row gap-2">
-            <Input
-              value={ytUrlInput}
-              onChange={(e) => setYtUrlInput(e.target.value)}
-              placeholder="Paste YouTube or YouTube Music song / playlist URL to play..."
-              aria-label="YouTube URL import"
-              className="flex-1"
-            />
-            <Button type="submit" variant="secondary" size="sm" disabled={ytImporting || !ytUrlInput.trim()}>
-              {ytImporting ? 'Importing...' : 'Play YouTube URL'}
-            </Button>
-          </form>
-          {ytImportError && <p className="text-xs text-relax-text-muted">{ytImportError}</p>}
-        </Panel>
 
         {!historyDisabled && searchHistory.length > 0 && (
           <Section

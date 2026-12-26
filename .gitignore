@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Builds & Dist
+dist/
+build/
+*.tsbuildinfo
+target/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Databases (local dev/test)
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Testing & Coverage
+coverage/
+playwright-report/
+test-results/

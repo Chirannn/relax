@@ -1,0 +1,50 @@
+{
+  "name": "@relax/web",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --noEmit",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@relax/api-client": "0.1.0",
+    "@relax/audio-engine": "0.1.0",
+    "@relax/design-system": "0.1.0",
+    "@relax/local-music": "0.1.0",
+    "@relax/lyrics-engine": "0.1.0",
+    "@relax/offline-core": "0.1.0",
+    "@relax/platform-core": "0.1.0",
+    "@relax/player-core": "0.1.0",
+    "@relax/provider-sdk": "0.1.0",
+    "@relax/recommendation-engine": "0.1.0",
+    "@relax/shared-types": "0.1.0",
+    "@relax/social-core": "0.1.0",
+    "@relax/spoken-audio-core": "0.1.0",
+    "@relax/sync-core": "0.1.0",
+    "@relax/ui": "0.1.0",
+    "@relax/utilities": "0.1.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.1.1",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "jsdom": "^25.0.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  }
+}

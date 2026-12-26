@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RELAX",
+  "version": "1.0.0",
+  "identifier": "com.relax.app",
+  "build": {
+    "beforeDevCommand": "npm run dev --workspace=@relax/web",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build --workspace=@relax/web",
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "RELAX — Music. Without distractions.",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 360,
+        "minHeight": 560,
+        "backgroundColor": "#000000",
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' http://127.0.0.1:8000 ws://127.0.0.1:8000 https:;"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "fileAssociations": [
+      {
+        "ext": ["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "m4b", "m3u", "m3u8"],
+        "name": "RELAX Audio",
+        "mimeType": "audio/*",
+        "role": "Viewer"
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+:root {
+  --relax-bg-primary: #000000;
+  --relax-bg-secondary: #101010;
+  --relax-surface-elevated: #191919;
+  --relax-bg-hover: #222222;
+  --relax-border-primary: #292929;
+  --relax-border-secondary: #383838;
+  --relax-text-primary: #ffffff;
+  --relax-text-secondary: #a0a0a0;
+  --relax-text-muted: #686868;
+  --relax-text-disabled: #505050;
+  --relax-duration-fast: 120ms;
+  --relax-duration-normal: 200ms;
+  --relax-duration-slow: 300ms;
+  --relax-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  color-scheme: dark;
+}
+
+.relax-monochrome-media {
+  filter: grayscale(100%) contrast(1.06);
+  -webkit-filter: grayscale(100%) contrast(1.06);
+}
+
+.relax-focus-ring:focus-visible {
+  outline: 2px solid var(--relax-text-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

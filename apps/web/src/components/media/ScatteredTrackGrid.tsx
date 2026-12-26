@@ -4,15 +4,6 @@ import type { Track } from '@relax/shared-types';
 import { AlbumArtwork } from '@relax/ui';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 
-const SCATTER_OFFSETS = [
-  'rotate-[-2deg] translate-y-0',
-  'rotate-[1.8deg] translate-y-2',
-  'rotate-[-1.2deg] -translate-y-1',
-  'rotate-[2.2deg] translate-y-1',
-  'rotate-[-2.4deg] -translate-y-1.5',
-  'rotate-[1.4deg] translate-y-2.5',
-] as const;
-
 interface ScatteredTrackGridProps {
   tracks: Track[];
   renderAction?: (track: Track) => ReactNode;
@@ -35,23 +26,22 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
   };
 
   return (
-    <div className="flex flex-wrap justify-center sm:justify-start gap-4 py-2">
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 py-1">
       {tracks.map((track, idx) => {
         const isCurrent = currentTrack?.id === track.id;
         const activePlaying = isCurrent && isPlaying;
-        const scatterClass = SCATTER_OFFSETS[idx % SCATTER_OFFSETS.length];
         const artistNames = track.artists.map((a) => a.name).join(', ') || 'Unknown Artist';
 
         return (
           <article
             key={track.id}
             style={{ '--stagger-index': idx } as CSSProperties}
-            className={`relax-stagger-in group relative w-[156px] sm:w-[186px] rounded-2xl border bg-[#0e0e0e]/95 p-3 shadow-xl transition-all duration-200 hover:rotate-0 hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.985] hover:z-10 ${scatterClass} ${
+            className={`relax-stagger-in group relative rounded-2xl border bg-[#0e0e0e]/95 p-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985] ${
               activePlaying
                 ? 'border-white relax-playing-glow'
                 : isCurrent
                   ? 'border-relax-text ring-1 ring-relax-text/40'
-                  : 'border-[#2a2a2a] hover:border-[#555555]'
+                  : 'border-white/[0.08] hover:border-white/25'
             }`}
           >
             <button
@@ -77,7 +67,7 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
                   </span>
                 )}
               </div>
-              <p className="text-xs font-semibold text-relax-text truncate">{track.title}</p>
+              <p className="text-xs sm:text-sm font-semibold text-relax-text truncate">{track.title}</p>
               <p className="text-[11px] text-relax-text-secondary truncate mt-0.5">{artistNames}</p>
             </button>
 

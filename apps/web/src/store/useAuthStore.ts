@@ -512,7 +512,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
   loadSessions: async () => {
     try {
       const sessions = await streamingApiClient.listSessions();
-      set({ sessions });
+      set({ sessions: Array.isArray(sessions) ? sessions : [] });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'Failed to load sessions' });
     }
@@ -532,7 +532,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
   loadDevices: async () => {
     try {
       const devices = await streamingApiClient.listDevices();
-      set({ devices });
+      set({ devices: Array.isArray(devices) ? devices : [] });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'Failed to load devices' });
     }

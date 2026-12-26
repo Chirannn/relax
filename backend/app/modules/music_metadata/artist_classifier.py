@@ -345,3 +345,38 @@ def extract_youtube_artists(
         _add(channel_title, "musician")
 
     return candidates
+
+
+COMPILATION_OR_NON_SONG_RE = re.compile(
+    r"\b(?:jukebox|non[- ]?stop|full\s*album|mashup\s*compilation|official\s*trailer|movie\s*trailer|interview|audio\s*jukebox|back\s*to\s*back\s*songs)\b",
+    re.IGNORECASE,
+)
+
+
+def normalize_song_display_title(raw_title: str) -> str:
+    """Clean promotional YouTube video suffixes into a crisp song title."""
+    title = re.sub(r"\s+", " ", (raw_title or "").strip())
+    if not title:
+        return "Untitled"
+
+    # Strip promotional brackets like (Official Video), [4K], (Lyrical)
+    cleaned = PROMO_BRACKET_RE.sub("", title)
+    cleaned = PROMO_SUFFIX_RE.sub("", cleaned)
+
+    # For pipe-delimited film song titles ("Song | Movie | Artist"), take the song segment
+    if "|" in cleaned:
+        first_seg = cleaned.split("|", 1)[0].strip(" |-•·–—")
+        if first_seg:
+            cleaned = first_seg
+
+    # If "Artist - Song (Official Video)", keep clean song or full cleaned title
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" |-•·–—")
+    return cleaned if len(cleaned) >= 2 else title
+
+
+def is_compilation_or_non_song(raw_title: str, duration_ms: int = 0) -> bool:
+    """Exclude long music compilations, jukeboxes, trailers, and interviews from song feeds."""
+    if duration_ms > 15 * 60 * 1000:
+        return True
+    return bool(COMPILATION_OR_NON_SONG_RE.search(raw_title or ""))
+

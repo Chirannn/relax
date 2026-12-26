@@ -94,7 +94,6 @@ export function AppShell() {
     window.matchMedia('(display-mode: standalone)').matches;
 
   const {
-    backendHealth,
     setBackendHealth,
     updateAvailable,
     sourceFilter,
@@ -331,18 +330,6 @@ export function AppShell() {
           </form>
 
           <div className="order-2 md:order-3 flex items-center gap-2 shrink-0">
-            <div
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-relax-text-secondary shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-              title={backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  backendHealth ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]' : 'bg-[#525252]'
-                }`}
-                aria-hidden="true"
-              />
-              <span>{backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}</span>
-            </div>
             <button
               type="button"
               onClick={() => setDownloadModalOpen(true)}

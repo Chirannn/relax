@@ -43,6 +43,7 @@ describe('RELAX Phase 12 Lyrics Panel & Synchronization UI', () => {
     fireEvent.click(arabicBtn);
     expect(seekSpy).toHaveBeenCalledWith(12000);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     fireEvent.click(screen.getByRole('button', { name: '+0.5s' }));
     expect(useLyricsStore.getState().document?.timingOffsetMs).toBe(500);
   });

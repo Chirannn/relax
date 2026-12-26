@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, RotateCcw, Search, Upload } from 'lucide-react';
+import { SlidersHorizontal, RotateCcw, Search, Upload } from 'lucide-react';
 import { Badge, Button, Divider, Input } from '@relax/ui';
 import { useLyricsStore } from '../../store/useLyricsStore';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
@@ -17,7 +17,6 @@ export function LyricsPanel({ fullScreen = false }: { fullScreen?: boolean }) {
     activeWordIndex,
     searchResults,
     error,
-    setFullScreenOpen,
     setDisplayMode,
     adjustTimingOffset,
     resetTimingOffset,
@@ -29,6 +28,7 @@ export function LyricsPanel({ fullScreen = false }: { fullScreen?: boolean }) {
   } = useLyricsStore();
 
   const [manualScrollPaused, setManualScrollPaused] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
@@ -93,23 +93,12 @@ export function LyricsPanel({ fullScreen = false }: { fullScreen?: boolean }) {
         </div>
         <div className="flex items-center gap-1.5">
           <Button
-            variant="ghost"
+            variant={showAdvanced ? 'secondary' : 'ghost'}
             size="sm"
-            onClick={() => {
-              setSearchQuery(`${currentTrack.title} ${currentTrack.artists[0]?.name ?? ''}`.trim());
-              setSearchOpen((v) => !v);
-            }}
-            leftIcon={<Search className="h-3.5 w-3.5" />}
+            onClick={() => setShowAdvanced((v) => !v)}
+            leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
           >
-            Match
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            leftIcon={<Upload className="h-3.5 w-3.5" />}
-          >
-            Import LRC
+            Advanced
           </Button>
           <input
             ref={fileInputRef}
@@ -118,58 +107,74 @@ export function LyricsPanel({ fullScreen = false }: { fullScreen?: boolean }) {
             className="hidden"
             onChange={(e) => void handleFileImport(e)}
           />
-          {(!doc || doc.isEditable) && (
-            <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>
-              Edit
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={fullScreen ? 'Exit full-screen lyrics' : 'Full-screen lyrics'}
-            onClick={() => setFullScreenOpen(!fullScreen)}
-            leftIcon={fullScreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          >
-            {fullScreen ? 'Exit' : 'Expand'}
-          </Button>
         </div>
       </div>
 
-      {/* Mode & Timing Bar */}
-      {doc && capabilities.timingAdjustment && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-y border-relax-border py-2 text-xs shrink-0">
-          <div className="flex items-center gap-1">
-            {(['compact', 'standard', 'plain'] as const).map((m) => (
-              <Button
-                key={m}
-                variant={displayMode === m ? 'primary' : 'ghost'}
-                size="sm"
-                onClick={() => setDisplayMode(m)}
-              >
-                {m.charAt(0).toUpperCase() + m.slice(1)}
+      {/* Contextual Advanced Lyrics Controls (Hidden during normal listening) */}
+      {showAdvanced && (
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearchQuery(`${currentTrack.title} ${currentTrack.artists[0]?.name ?? ''}`.trim());
+                setSearchOpen((v) => !v);
+              }}
+              leftIcon={<Search className="h-3.5 w-3.5" />}
+            >
+              Match
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+              leftIcon={<Upload className="h-3.5 w-3.5" />}
+            >
+              Import LRC
+            </Button>
+            {(!doc || doc.isEditable) && (
+              <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>
+                Edit
               </Button>
-            ))}
+            )}
           </div>
-          <div className="flex items-center gap-1">
-            <span className="text-relax-text-muted mr-1">
-              Offset: {doc.timingOffsetMs > 0 ? `+${doc.timingOffsetMs}` : doc.timingOffsetMs}ms
-            </span>
-            <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(-500)}>
-              -0.5s
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(-100)}>
-              -100ms
-            </Button>
-            <Button variant="ghost" size="sm" onClick={resetTimingOffset} aria-label="Reset timing offset">
-              <RotateCcw className="h-3 w-3" />
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(100)}>
-              +100ms
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(500)}>
-              +0.5s
-            </Button>
-          </div>
+          {doc && capabilities.timingAdjustment && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs">
+              <div className="flex items-center gap-1">
+                {(['compact', 'standard', 'plain'] as const).map((m) => (
+                  <Button
+                    key={m}
+                    variant={displayMode === m ? 'primary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setDisplayMode(m)}
+                  >
+                    {m.charAt(0).toUpperCase() + m.slice(1)}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-relax-text-muted mr-1">
+                  Offset: {doc.timingOffsetMs > 0 ? `+${doc.timingOffsetMs}` : doc.timingOffsetMs}ms
+                </span>
+                <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(-500)}>
+                  -0.5s
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(-100)}>
+                  -100ms
+                </Button>
+                <Button variant="ghost" size="sm" onClick={resetTimingOffset} aria-label="Reset timing offset">
+                  <RotateCcw className="h-3 w-3" />
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(100)}>
+                  +100ms
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => adjustTimingOffset(500)}>
+                  +0.5s
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

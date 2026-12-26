@@ -4,7 +4,9 @@ from app.main import app
 from app.modules.music_metadata.artist_classifier import (
     classify_entity_name,
     extract_youtube_artists,
+    is_compilation_or_non_song,
     is_eligible_music_artist,
+    normalize_song_display_title,
 )
 
 client = TestClient(app)
@@ -71,3 +73,14 @@ def test_discover_artists_endpoint_returns_language_artists_without_labels(monke
     english_names = [a["name"] for a in english_resp.json()["artists"]]
     assert "The Weeknd" in english_names
     assert "Taylor Swift" in english_names
+
+
+def test_song_title_normalization_and_compilation_filtering() -> None:
+    assert (
+        normalize_song_display_title("Naa Ready (Official Video) | Leo | Thalapathy Vijay | Anirudh")
+        == "Naa Ready"
+    )
+    assert normalize_song_display_title("Blinding Lights (Official Music Video) [4K]") == "Blinding Lights"
+    assert is_compilation_or_non_song("Best Tamil Jukebox 2026", 180_000) is True
+    assert is_compilation_or_non_song("Hukum", 20 * 60 * 1000) is True
+    assert is_compilation_or_non_song("Hukum - Anirudh Ravichander", 210_000) is False

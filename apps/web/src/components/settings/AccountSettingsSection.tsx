@@ -212,7 +212,7 @@ export function AccountSettingsSection() {
               Sign Out All Devices
             </Button>
           </div>
-          {sessions.map((s) => (
+          {(Array.isArray(sessions) ? sessions : []).map((s) => (
             <div
               key={s.id}
               className="flex items-center justify-between gap-2 border border-relax-border px-3 py-2"

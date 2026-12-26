@@ -16,23 +16,18 @@ import { usePlatformStore } from '../store/usePlatformStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
 
 const SETTINGS_SECTIONS = [
-  { id: 'account', label: 'Account', phase: 'Phase 10', summary: 'User registration, authentication, profile, and connected accounts.' },
-  { id: 'music-prefs', label: 'Music Preferences', phase: 'Personalization', summary: 'Preferred languages, primary language, favorite artists, genres, and strict filtering.' },
-  { id: 'discovery', label: 'Discovery', phase: 'Phase 07', summary: 'Discovery preferences, hidden items, and feedback reset.' },
-  { id: 'online', label: 'Online Music', phase: 'Phase 06', summary: 'Authorized streaming providers, quality, data saver, and catalog cache.' },
-  { id: 'local', label: 'Local Music', phase: 'Phase 05', summary: 'Manage local scanning preferences and indexed storage.' },
-  { id: 'playback', label: 'Playback', phase: 'Phase 04', summary: 'Playback engine, persistence, and media session preferences.' },
-  { id: 'audio', label: 'Audio', phase: 'Phase 11', summary: 'Equalizer, presets, normalization, playback speed, and output device selection.' },
-  { id: 'appearance', label: 'Appearance', phase: 'Phase 02', summary: 'Strict RELAX monochrome black-and-white theme is active.' },
-  { id: 'notifications', label: 'Notifications', phase: 'Phase 14 / 18', summary: 'Desktop, mobile, and social notification preferences.' },
-  { id: 'privacy', label: 'Privacy', phase: 'Phase 10 / 14', summary: 'Listening activity visibility and profile privacy controls.' },
-  { id: 'devices', label: 'Devices', phase: 'Phase 17', summary: 'Cross-device registration, active playback sessions, and sync state.' },
-  { id: 'platform', label: 'Platform & Native', phase: 'Phase 18', summary: 'Detected OS/runtime, native capabilities, power mode, and audio routing.' },
-  { id: 'about', label: 'About RELAX', phase: 'Phase 01–06', summary: 'Application version, architecture status, and backend connectivity.' },
+  { id: 'account', label: 'Account', summary: 'Profile, email, connected accounts, and logout.' },
+  { id: 'music-prefs', label: 'Music Preferences', summary: 'Preferred languages, primary language, favorite artists, genres, and strict filtering.' },
+  { id: 'playback', label: 'Playback', summary: 'Autoplay, equalizer, normalization, playback speed, and audio output.' },
+  { id: 'appearance', label: 'Appearance', summary: 'Monochrome black-and-white theme and accessibility preferences.' },
+  { id: 'storage', label: 'Storage', summary: 'Local music library, downloads, and cache management.' },
+  { id: 'privacy', label: 'Privacy', summary: 'Listening history, data export, and account deletion.' },
+  { id: 'about', label: 'About', summary: 'Application version and information.' },
+  { id: 'advanced', label: 'Developer & Diagnostics', summary: 'Provider health, discovery tuning, native runtime, and API diagnostics.' },
 ] as const;
 
 export function SettingsPage() {
-  const [activeSection, setActiveSection] = useState<string>('about');
+  const [activeSection, setActiveSection] = useState<string>('account');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmResetPrefsOpen, setConfirmResetPrefsOpen] = useState(false);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
@@ -92,7 +87,7 @@ export function SettingsPage() {
   } = useStreamingStore();
 
   useEffect(() => {
-    if (activeSection === 'online' && providers.length === 0) {
+    if (activeSection === 'advanced' && providers.length === 0) {
       void fetchProviders();
     }
   }, [activeSection, providers.length, fetchProviders]);
@@ -117,7 +112,6 @@ export function SettingsPage() {
               <Panel className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-relax-text">{sec.label}</h2>
-                  <Badge variant="outline">{sec.phase}</Badge>
                 </div>
                 <p className="text-sm text-relax-text-secondary">{sec.summary}</p>
 
@@ -223,9 +217,9 @@ export function SettingsPage() {
 
                 {sec.id === 'privacy' && <PrivacySettingsSection />}
 
-                {sec.id === 'audio' && <AudioSettingsSection />}
+                {sec.id === 'playback' && <AudioSettingsSection />}
 
-                {sec.id === 'discovery' && (
+                {sec.id === 'advanced' && (
                   <>
                     <Divider />
                     <div className="space-y-4 text-sm">
@@ -288,7 +282,7 @@ export function SettingsPage() {
                   </>
                 )}
 
-                {sec.id === 'online' && (
+                {sec.id === 'advanced' && (
                   <>
                     <Divider />
                     <div className="space-y-4 text-sm">
@@ -405,7 +399,7 @@ export function SettingsPage() {
                   </>
                 )}
 
-                {sec.id === 'local' && (
+                {sec.id === 'storage' && (
                   <>
                     <Divider />
                     <div className="space-y-4 text-sm">
@@ -448,7 +442,7 @@ export function SettingsPage() {
                   </>
                 )}
 
-                {sec.id === 'platform' && (
+                {sec.id === 'advanced' && (
                   <>
                     <Divider />
                     <div className="space-y-4 text-sm">
@@ -503,8 +497,16 @@ export function SettingsPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-relax-text-secondary">Version</span>
-                        <span className="text-relax-text font-medium">{backendHealth?.version ?? '0.1.0'}</span>
+                        <span className="text-relax-text font-medium">{backendHealth?.version ?? '1.1.0'}</span>
                       </div>
+                    </div>
+                  </>
+                )}
+
+                {sec.id === 'advanced' && (
+                  <>
+                    <Divider />
+                    <div className="text-sm space-y-2 pt-2">
                       <div className="flex justify-between">
                         <span className="text-relax-text-secondary">Backend API</span>
                         <span className="text-relax-text font-medium">

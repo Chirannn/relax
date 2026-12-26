@@ -14,7 +14,11 @@ from app.integrations.music_providers.base import (
     ProviderHealthResult,
     StreamResolutionSchema,
 )
-from app.modules.music_metadata.artist_classifier import extract_youtube_artists
+from app.modules.music_metadata.artist_classifier import (
+    extract_youtube_artists,
+    is_compilation_or_non_song,
+    normalize_song_display_title,
+)
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 
@@ -227,7 +231,7 @@ class YouTubeProvider(BaseMusicProvider):
 
         return NormalizedTrack(
             id=f"youtube:{video_id}",
-            title=title,
+            title=normalize_song_display_title(title),
             artists=_build_artist_summaries(title, channel_title, description),
             album=None,
             durationMs=duration_ms,
@@ -381,12 +385,14 @@ class YouTubeProvider(BaseMusicProvider):
                 length_text = str((vr.get("lengthText") or {}).get("simpleText") or "")
                 duration_ms = parse_duration_text_ms(length_text)
 
+                if is_compilation_or_non_song(title, duration_ms):
+                    continue
                 if _is_official_music_channel(channel_name):
                     official_vids.add(vid)
                 tracks.append(
                     NormalizedTrack(
                         id=f"youtube:{vid}",
-                        title=title,
+                        title=normalize_song_display_title(title),
                         artists=_build_artist_summaries(title, channel_name),
                         album=None,
                         durationMs=duration_ms,

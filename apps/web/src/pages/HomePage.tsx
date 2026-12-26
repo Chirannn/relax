@@ -3,7 +3,7 @@ import { EyeOff, Play, Radio, RefreshCw, Shuffle } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
-import { filterTracksByLanguage } from '../services/languageClassifier';
+import { composeHomeSections } from '../services/homeCompositionService';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { playbackController, usePlayerShellStore } from '../store/usePlayerShellStore';
@@ -59,7 +59,18 @@ export function HomePage() {
     fetchPersonalizedForPreferences,
   ]);
 
-  const recentHistory = playbackController.history.getEntries().slice(0, 5);
+  const recentHistory = playbackController.history.getEntries().slice(0, 8);
+  const allDiscoveryTracks = homeSections.flatMap((s) => s.tracks);
+  const composed = composeHomeSections({
+    recentHistoryTracks: recentHistory.map((e) => e.track),
+    madeForYouTracks: madeForYou.map((item) => item.track),
+    weeklyDiscoveryTracks: weeklyDiscovery.map((item) => item.track),
+    discoverySectionTracks: allDiscoveryTracks,
+    preferredLanguages,
+    strictLanguageFiltering,
+    hiddenTrackIds: tasteProfile.dislikedTrackIds,
+    blockedArtistNames: tasteProfile.blockedArtistNames,
+  });
 
   return (
     <Container>
@@ -148,18 +159,23 @@ export function HomePage() {
           </Panel>
         )}
 
-        {madeForYou.length > 0 && (
+        {composed.recentlyPlayed.length > 0 && (
+          <Section title="Recently Played">
+            <ScatteredTrackGrid tracks={composed.recentlyPlayed} />
+          </Section>
+        )}
+
+        {composed.madeForYou.length > 0 && (
           <Section
-            title="Recommended For You"
+            title="Made For You"
             subtitle={
               preferredLanguages.length > 0
-                ? `Curated for ${preferredLanguages.join(', ')}${favoriteArtists.length > 0 ? ` · ${favoriteArtists.slice(0, 3).join(', ')}` : ''}`
-                : 'Personalized from your taste profile'
+                ? `${preferredLanguages.join(' · ')}${favoriteArtists.length > 0 ? ` — ${favoriteArtists.slice(0, 3).join(', ')}` : ''}`
+                : undefined
             }
-            action={<Badge variant="outline">For You</Badge>}
           >
             <ScatteredTrackGrid
-              tracks={madeForYou.slice(0, 6).map((item) => item.track)}
+              tracks={composed.madeForYou}
               renderAction={(track) => (
                 <IconButton
                   aria-label={`Hide ${track.title} from recommendations`}
@@ -172,16 +188,43 @@ export function HomePage() {
           </Section>
         )}
 
-        {recentHistory.length > 0 && (
-          <Section title="Recently Played" subtitle="Tracks from your current session">
-            <ScatteredTrackGrid tracks={recentHistory.map((entry) => entry.track)} />
+        {composed.discoverSomethingNew.length > 0 && (
+          <Section title="Discover Something New">
+            <ScatteredTrackGrid
+              tracks={composed.discoverSomethingNew}
+              renderAction={(track) => (
+                <IconButton
+                  aria-label={`Hide ${track.title}`}
+                  size="sm"
+                  onClick={() => hideRecommendedTrack(track.id)}
+                  icon={<EyeOff className="h-3.5 w-3.5" />}
+                />
+              )}
+            />
+          </Section>
+        )}
+
+        {favoriteArtists.length > 0 && (
+          <Section title="Favorite Artists">
+            <div className="flex flex-wrap gap-2">
+              {favoriteArtists.map((artist) => (
+                <Button
+                  key={artist}
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => void startRadio('artist', artist)}
+                >
+                  {artist}
+                </Button>
+              ))}
+            </div>
           </Section>
         )}
 
         {localTracks.length > 0 && (
           <Section
-            title="From Your Local Library"
-            subtitle="Offline-ready music stored on your device"
+            title="Local Library"
             action={
               <Button
                 variant="outline"
@@ -193,14 +236,14 @@ export function HomePage() {
               </Button>
             }
           >
-            <ScatteredTrackGrid tracks={localTracks.slice(0, 6).map((rec) => toSharedTrack(rec))} />
+            <ScatteredTrackGrid tracks={localTracks.slice(0, 5).map((rec) => toSharedTrack(rec))} />
           </Section>
         )}
 
         {homeLoading ? (
           <Panel className="flex items-center gap-3 py-8 justify-center">
             <Spinner size="md" />
-            <span className="text-sm text-relax-text-secondary">Loading discovery feeds...</span>
+            <span className="text-sm text-relax-text-secondary">Loading new releases...</span>
           </Panel>
         ) : homeError ? (
           <Panel className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -212,62 +255,31 @@ export function HomePage() {
             </Button>
           </Panel>
         ) : (
-          homeSections.map((sec) => {
-            const visibleTracks = strictLanguageFiltering && preferredLanguages.length > 0
-              ? filterTracksByLanguage(
-                  sec.tracks,
-                  preferredLanguages,
-                  true,
-                  tasteProfile.dislikedTrackIds,
-                  tasteProfile.blockedArtistNames,
-                )
-              : sec.tracks;
-            if (visibleTracks.length === 0 && preferredLanguages.length > 0) return null;
-            return (
-              <Section
-                key={sec.id}
-                title={sec.title}
-                subtitle={sec.description}
-                action={<Badge variant="outline">{sec.source}</Badge>}
-              >
-                {visibleTracks.length === 0 ? (
-                  <Panel className="text-sm text-relax-text-secondary">
-                    {sec.error ?? 'No tracks currently available in this feed.'}
-                  </Panel>
-                ) : (
-                  <ScatteredTrackGrid
-                    tracks={visibleTracks.slice(0, 6)}
-                    renderAction={(track) => (
-                      <IconButton
-                        aria-label={`Hide ${track.title}`}
-                        size="sm"
-                        onClick={() => void hideTrack(track.id)}
-                        icon={<EyeOff className="h-3.5 w-3.5" />}
-                      />
-                    )}
+          composed.newReleases.length > 0 && (
+            <Section title="New Releases">
+              <ScatteredTrackGrid
+                tracks={composed.newReleases}
+                renderAction={(track) => (
+                  <IconButton
+                    aria-label={`Hide ${track.title}`}
+                    size="sm"
+                    onClick={() => void hideTrack(track.id)}
+                    icon={<EyeOff className="h-3.5 w-3.5" />}
                   />
                 )}
-              </Section>
-            );
-          })
+              />
+            </Section>
+          )
         )}
 
         {dailyMixes.length > 0 && (
-          <Section
-            title="Your Daily Mixes"
-            subtitle="Personalized monochrome mixes built from your listening profile"
-            action={<Badge variant="outline">Algorithmic</Badge>}
-          >
+          <Section title="Daily Mixes">
             <Grid cols={3} gap="md">
               {dailyMixes.map((mix) => (
                 <Panel key={mix.id} className="space-y-2 flex flex-col justify-between">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-relax-text">{mix.title}</h3>
-                      {mix.isOfflineCapable && <Badge variant="outline">Offline</Badge>}
-                    </div>
+                    <h3 className="text-sm font-semibold text-relax-text">{mix.title}</h3>
                     <p className="text-xs text-relax-text-secondary mt-1">{mix.subtitle}</p>
-                    <p className="text-[11px] text-relax-text-muted mt-1">{mix.explanation}</p>
                   </div>
                   <div className="pt-2 flex items-center justify-between">
                     <span className="text-xs text-relax-text-muted">{mix.tracks.length} tracks</span>
@@ -282,16 +294,6 @@ export function HomePage() {
                 </Panel>
               ))}
             </Grid>
-          </Section>
-        )}
-
-        {weeklyDiscovery.length > 0 && (
-          <Section
-            title="Discover This Week"
-            subtitle="Unfamiliar tracks tailored to your preferred genres and artists"
-            action={<Badge variant="outline">Weekly Discovery</Badge>}
-          >
-            <ScatteredTrackGrid tracks={weeklyDiscovery.slice(0, 5).map((item) => item.track)} />
           </Section>
         )}
       </Stack>

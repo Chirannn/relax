@@ -73,7 +73,7 @@ describe('RELAX Main Application Interface', () => {
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('API: OK')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
   });
 

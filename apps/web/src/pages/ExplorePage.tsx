@@ -167,8 +167,8 @@ export function ExplorePage() {
 
         <Section
           title="Weekly Trending Chart"
-          subtitle="Live trending audio tracks from connected catalogs"
-          action={<Badge variant="outline">{trendingSection?.source ?? 'multi-provider'}</Badge>}
+          subtitle="Live trending tracks via Spotify & YouTube"
+          action={<Badge variant="outline">{trendingSection?.source ?? 'spotify+youtube'}</Badge>}
         >
           {trendingSection && trendingSection.tracks.length > 0 ? (
             <div className="divide-y divide-relax-border border border-relax-border">
@@ -189,7 +189,7 @@ export function ExplorePage() {
             </div>
           ) : (
             <Panel className="text-sm text-relax-text-secondary">
-              Trending chart is temporarily unavailable. Check your provider settings or try refreshing.
+              Trending chart unavailable until Spotify or YouTube API credentials are configured.
             </Panel>
           )}
         </Section>

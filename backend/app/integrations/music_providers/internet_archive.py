@@ -81,21 +81,14 @@ class InternetArchiveProvider(BaseMusicProvider):
             resp = await client.get(f"https://archive.org/metadata/{identifier}")
             resp.raise_for_status()
             files = resp.json().get("files", [])
-            audio_exts = (".mp3", ".m4a", ".ogg", ".opus", ".aac", ".flac", ".wav")
-            audio_files = [
-                f for f in files if str(f.get("name", "")).lower().endswith(audio_exts)
-            ]
-            audio_files.sort(
-                key=lambda f: next(
-                    (
-                        i
-                        for i, ext in enumerate(audio_exts)
-                        if str(f.get("name", "")).lower().endswith(ext)
-                    ),
-                    len(audio_exts),
-                )
+            playable = next(
+                (
+                    f
+                    for f in files
+                    if str(f.get("name", "")).lower().endswith((".mp3", ".ogg", ".flac", ".wav", ".m4a"))
+                ),
+                None,
             )
-            playable = audio_files[0] if audio_files else None
             if not playable:
                 raise ValueError(f"No browser-playable audio file found for Archive item '{identifier}'.")
             file_name = str(playable["name"])

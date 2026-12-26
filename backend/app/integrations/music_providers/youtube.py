@@ -1,3 +1,4 @@
+import json
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -84,6 +85,15 @@ def parse_iso8601_duration_ms(iso: str) -> int:
     minutes = int(match.group(2) or 0)
     seconds = int(match.group(3) or 0)
     return ((hours * 3600) + (minutes * 60) + seconds) * 1000
+
+
+def parse_duration_text_ms(text: str) -> int:
+    parts = [int(p) for p in (text or "").strip().split(":") if p.isdigit()]
+    if len(parts) == 2:
+        return (parts[0] * 60 + parts[1]) * 1000
+    if len(parts) == 3:
+        return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000
+    return 0
 
 
 def classify_youtube_version(title: str) -> str:
@@ -303,12 +313,112 @@ class YouTubeProvider(BaseMusicProvider):
             "tracks": [t.model_dump() for t in tracks],
         }
 
-    async def search_tracks(self, query: str, limit: int = 15) -> list[NormalizedTrack]:
-        if not self.is_configured:
+    async def _search_zero_credential(self, query: str, limit: int = 15) -> list[NormalizedTrack]:
+        if not query.strip():
             return []
-        res = await self.search_music(query=query, limit=limit)
-        raw_tracks = res.get("tracks") or []
-        return [NormalizedTrack(**t) for t in raw_tracks if isinstance(t, dict)]
+        try:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                resp = await client.get(
+                    "https://www.youtube.com/results",
+                    params={"search_query": query, "sp": "EgIQAQ=="},
+                    headers={
+                        "User-Agent": "Mozilla/5.0",
+                        "Accept-Language": "en-US,en;q=0.9",
+                    },
+                )
+                if resp.status_code != 200:
+                    return []
+        except httpx.HTTPError:
+            return []
+
+        match = re.search(r"var ytInitialData = (\{.*?\});</script>", resp.text)
+        if not match:
+            return []
+        try:
+            data = json.loads(match.group(1))
+            sections = data["contents"]["twoColumnSearchResultsRenderer"]["primaryContents"][
+                "sectionListRenderer"
+            ]["contents"]
+        except (ValueError, KeyError, TypeError):
+            return []
+
+        tracks: list[NormalizedTrack] = []
+        for section in sections:
+            items = (section.get("itemSectionRenderer") or {}).get("contents") or []
+            for item in items:
+                vr = item.get("videoRenderer")
+                if not isinstance(vr, dict):
+                    continue
+                vid = str(vr.get("videoId") or "").strip()
+                if not VIDEO_ID_RE.match(vid):
+                    continue
+                runs = (vr.get("title") or {}).get("runs") or []
+                title = str(runs[0].get("text") if runs else vr.get("title", {}).get("simpleText") or "Untitled")
+                owner_runs = (vr.get("ownerText") or {}).get("runs") or []
+                channel_name = str(owner_runs[0].get("text") if owner_runs else "YouTube")
+                channel_id = (
+                    str(
+                        ((owner_runs[0].get("navigationEndpoint") or {}).get("browseEndpoint") or {}).get(
+                            "browseId"
+                        )
+                        or channel_name
+                    )
+                    if owner_runs
+                    else "youtube"
+                )
+                thumbs = (vr.get("thumbnail") or {}).get("thumbnails") or []
+                artwork_url = (
+                    str(thumbs[-1].get("url"))
+                    if thumbs and isinstance(thumbs[-1], dict) and thumbs[-1].get("url")
+                    else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+                )
+                length_text = str((vr.get("lengthText") or {}).get("simpleText") or "")
+                duration_ms = parse_duration_text_ms(length_text)
+
+                tracks.append(
+                    NormalizedTrack(
+                        id=f"youtube:{vid}",
+                        title=title,
+                        artists=[
+                            NormalizedArtistSummary(
+                                id=f"youtube:channel:{channel_id}",
+                                name=channel_name,
+                            )
+                        ],
+                        album=None,
+                        durationMs=duration_ms,
+                        genre=classify_youtube_version(title),
+                        providerId=self.id,
+                        providerTrackId=vid,
+                        audioFormat="youtube_iframe",
+                        streamType="full",
+                        supportedQualities=["auto", "high"],
+                        sourceUri=f"https://www.youtube.com/embed/{vid}?enablejsapi=1",
+                        artworkUrl=artwork_url,
+                        isPlayable=True,
+                    )
+                )
+                if len(tracks) >= limit:
+                    break
+            if len(tracks) >= limit:
+                break
+
+        tracks.sort(
+            key=lambda t: 0 if (t.artists and _is_official_music_channel(t.artists[0].name)) else 1
+        )
+        return tracks
+
+    async def search_tracks(self, query: str, limit: int = 15) -> list[NormalizedTrack]:
+        if self.is_configured:
+            try:
+                res = await self.search_music(query=query, limit=limit)
+                raw_tracks = res.get("tracks") or []
+                parsed = [NormalizedTrack(**t) for t in raw_tracks if isinstance(t, dict)]
+                if parsed:
+                    return parsed
+            except (httpx.HTTPError, ValueError):
+                pass
+        return await self._search_zero_credential(query=query, limit=limit)
 
     async def resolve_stream(self, provider_track_id: str, quality: str = "auto") -> StreamResolutionSchema:
         clean_id = provider_track_id.replace("youtube:", "")

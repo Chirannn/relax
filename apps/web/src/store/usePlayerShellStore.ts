@@ -94,6 +94,17 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     statusNotice: null,
 
     selectTrack: (track) => {
+      if (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe') {
+        playbackController.engine.pause();
+        set({
+          currentTrack: track,
+          isPlaying: true,
+          isFullPlayerOpen: true,
+          error: null,
+          statusNotice: 'Playing via official YouTube Player',
+        });
+        return;
+      }
       void playbackController.playTrack(track);
     },
 

@@ -5,9 +5,6 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import inspect, text
-
-from app.database.session import engine
 
 from app.api.v1.auth import auth_router
 from app.api.v1.discovery import router as discovery_router
@@ -31,27 +28,9 @@ from app.api.v1.youtube import youtube_router
 from app.core.config import get_settings
 
 
-def _ensure_auth_columns() -> None:
-    try:
-        inspector = inspect(engine)
-        if "users" not in inspector.get_table_names():
-            return
-        cols = {c["name"] for c in inspector.get_columns("users")}
-        with engine.begin() as conn:
-            if "google_sub" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(128)"))
-            if "auth_provider" not in cols:
-                conn.execute(
-                    text("ALTER TABLE users ADD COLUMN auth_provider VARCHAR(32) DEFAULT 'local' NOT NULL")
-                )
-    except Exception:
-        pass
-
-
 def create_app() -> FastAPI:
     settings = get_settings()
     settings.validate_production_security()
-    _ensure_auth_columns()
     application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,

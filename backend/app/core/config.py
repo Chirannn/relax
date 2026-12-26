@@ -17,8 +17,11 @@ def _default_database_url() -> str:
         if raw.startswith("postgresql://"):
             return "postgresql+psycopg://" + raw[len("postgresql://") :]
         return raw
-    if os.environ.get("VERCEL"):
-        return "sqlite:////tmp/relax_dev.db"
+    if os.environ.get("VERCEL") or os.environ.get("APP_ENV", "").lower() == "production":
+        raise RuntimeError(
+            "Production requires DATABASE_URL or POSTGRES_URL (PostgreSQL). "
+            "Temporary /tmp SQLite fallback is disabled in production."
+        )
     return "sqlite:///./relax_dev.db"
 
 

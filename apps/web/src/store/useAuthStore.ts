@@ -121,7 +121,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
     opts: { isNewAccount?: boolean } = {},
   ) => {
     const previousGuestId = get().guestId || getOrCreateGuestId();
-    const guestSummary = GuestMigrationService.inspectGuestData(previousGuestId);
+    const wasActiveGuest =
+      get().authState === 'GUEST' ||
+      (typeof localStorage !== 'undefined' &&
+        localStorage.getItem('relax.guestSessionChosen.v1') === 'true');
+    const guestSummary = wasActiveGuest
+      ? GuestMigrationService.inspectGuestData(previousGuestId)
+      : null;
 
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
@@ -138,6 +144,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     let pendingMigration = false;
     if (
+      guestSummary &&
       guestSummary.hasAnyData &&
       !GuestMigrationService.isAlreadyMigrated(previousGuestId, user.userId)
     ) {

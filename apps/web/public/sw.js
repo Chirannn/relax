@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'relax-shell-v1.1.1';
+const SHELL_CACHE = 'relax-shell-v1.1.2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

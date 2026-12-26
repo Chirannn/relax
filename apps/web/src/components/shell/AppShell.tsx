@@ -35,7 +35,6 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { useAppShellStore } from '../../store/useAppShellStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { hasChosenGuestSession } from '../../store/useStartupStore';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FullPlayerModal } from './FullPlayerModal';
@@ -355,19 +354,9 @@ export function AppShell() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                navigate(
-                  authStatus === 'authenticated' || hasChosenGuestSession() ? '/settings' : '/auth',
-                )
-              }
+              onClick={() => navigate('/settings')}
               className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all relax-focus-ring border border-white/[0.14] bg-white/[0.06] text-white hover:bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-              aria-label={
-                authStatus === 'authenticated'
-                  ? 'Account settings'
-                  : hasChosenGuestSession()
-                    ? 'Guest account'
-                    : 'Sign In'
-              }
+              aria-label={authStatus === 'authenticated' ? 'Account settings' : 'Guest account'}
             >
               {authStatus === 'authenticated' && authUser?.artworkUrl ? (
                 <img
@@ -379,11 +368,7 @@ export function AppShell() {
                 <User className="h-3.5 w-3.5" />
               )}
               <span>
-                {authStatus === 'authenticated' && authUser
-                  ? authUser.displayName
-                  : hasChosenGuestSession()
-                    ? 'Guest'
-                    : 'Sign In'}
+                {authStatus === 'authenticated' && authUser ? authUser.displayName : 'Guest'}
               </span>
             </button>
             <IconButton

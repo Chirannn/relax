@@ -220,4 +220,8 @@ body {
   .relax-vinyl-spin {
     animation: none !important;
   }
+  .relax-scatter-item {
+    transform: none !important;
+    transition: none !important;
+  }
 }

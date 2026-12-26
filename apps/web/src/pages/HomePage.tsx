@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { EyeOff, Play, Radio, RefreshCw, Shuffle } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
-import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
+import { Badge, Button, Container, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
+import { ScatterAlbumLayout } from '../components/media/ScatterAlbumLayout';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { composeHomeSections } from '../services/homeCompositionService';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
@@ -274,14 +275,16 @@ export function HomePage() {
 
         {dailyMixes.length > 0 && (
           <Section title="Daily Mixes">
-            <Grid cols={3} gap="md">
-              {dailyMixes.map((mix) => (
-                <Panel key={mix.id} className="space-y-2 flex flex-col justify-between">
+            <ScatterAlbumLayout
+              items={dailyMixes}
+              getKey={(mix) => mix.id}
+              renderItem={(mix) => (
+                <Panel className="space-y-2 flex flex-col justify-between h-full">
                   <div>
-                    <h3 className="text-sm font-semibold text-relax-text">{mix.title}</h3>
-                    <p className="text-xs text-relax-text-secondary mt-1">{mix.subtitle}</p>
+                    <h3 className="text-sm font-semibold text-relax-text truncate">{mix.title}</h3>
+                    <p className="text-xs text-relax-text-secondary mt-1 line-clamp-2">{mix.subtitle}</p>
                   </div>
-                  <div className="pt-2 flex items-center justify-between">
+                  <div className="pt-2 flex items-center justify-between gap-2">
                     <span className="text-xs text-relax-text-muted">{mix.tracks.length} tracks</span>
                     <Button
                       variant="primary"
@@ -292,8 +295,8 @@ export function HomePage() {
                     </Button>
                   </div>
                 </Panel>
-              ))}
-            </Grid>
+              )}
+            />
           </Section>
         )}
       </Stack>

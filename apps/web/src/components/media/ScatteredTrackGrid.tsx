@@ -1,8 +1,9 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pause, Play } from 'lucide-react';
 import type { Track } from '@relax/shared-types';
 import { AlbumArtwork } from '@relax/ui';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
+import { ScatterAlbumLayout } from './ScatterAlbumLayout';
 
 interface ScatteredTrackGridProps {
   tracks: Track[];
@@ -26,22 +27,23 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
   };
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 py-1">
-      {tracks.map((track, idx) => {
+    <ScatterAlbumLayout
+      items={tracks}
+      getKey={(track) => track.id}
+      isActive={(track) => currentTrack?.id === track.id && isPlaying}
+      renderItem={(track) => {
         const isCurrent = currentTrack?.id === track.id;
         const activePlaying = isCurrent && isPlaying;
         const artistNames = track.artists.map((a) => a.name).join(', ') || 'Unknown Artist';
 
         return (
           <article
-            key={track.id}
-            style={{ '--stagger-index': idx } as CSSProperties}
-            className={`relax-stagger-in group relative rounded-2xl border bg-[#0e0e0e]/95 p-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985] ${
+            className={`group relative rounded-2xl border bg-[#0e0e0e]/95 p-3 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.95)] transition-all duration-200 active:scale-[0.985] ${
               activePlaying
                 ? 'border-white relax-playing-glow'
                 : isCurrent
                   ? 'border-relax-text ring-1 ring-relax-text/40'
-                  : 'border-white/[0.08] hover:border-white/25'
+                  : 'border-white/[0.1] hover:border-white/30'
             }`}
           >
             <button
@@ -96,7 +98,7 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
             </div>
           </article>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }

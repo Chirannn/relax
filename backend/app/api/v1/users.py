@@ -36,6 +36,8 @@ class UserMeOut(BaseModel):
     preferredLanguage: str | None = None
     preferredRegion: str | None = None
     visibility: str
+    authProvider: str = "email"
+    createdAt: str | None = None
 
 
 class ProfileUpdateIn(BaseModel):
@@ -197,6 +199,8 @@ def get_me(current: CurrentSession, db: DBSession) -> UserMeOut:
         preferredLanguage=profile.preferred_language if profile else None,
         preferredRegion=profile.preferred_region if profile else None,
         visibility=profile.visibility if profile else "private",
+        authProvider=getattr(user, "auth_provider", "email") or "email",
+        createdAt=user.created_at.isoformat() if getattr(user, "created_at", None) else None,
     )
 
 

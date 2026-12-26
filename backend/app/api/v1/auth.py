@@ -1,3 +1,4 @@
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -245,12 +246,13 @@ def _issue_session(
             session_id=sess.id,
         )
     )
+    is_secure_cookie = (not settings.debug) or bool(os.environ.get("VERCEL"))
     response.set_cookie(
         key="relax_session",
         value=raw_token,
         httponly=True,
         samesite="lax",
-        secure=not settings.debug,
+        secure=is_secure_cookie,
         max_age=ttl_hours * 3600,
     )
     return sess, raw_token

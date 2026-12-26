@@ -20,7 +20,6 @@ import {
   Search,
   Settings,
   Smartphone,
-  User,
   Users,
 } from 'lucide-react';
 import {
@@ -43,6 +42,8 @@ import { YouTubeAudioHost } from '../player/YouTubeAudioHost';
 import { PlayerBar } from './PlayerBar';
 import { QueueDrawer } from './QueueDrawer';
 import { ScatteredBackdrop } from './ScatteredBackdrop';
+import { HeaderAccountMenu } from './HeaderAccountMenu';
+import { GuestMigrationModal } from '../auth/GuestMigrationModal';
 
 const PRIMARY_NAV = [
   { path: '/', label: 'Home', icon: Home },
@@ -99,7 +100,7 @@ export function AppShell() {
     sourceFilter,
     setSourceFilter,
   } = useAppShellStore();
-  const { status: authStatus, user: authUser, restoreSession } = useAuthStore();
+  const { restoreSession } = useAuthStore();
 
   useEffect(() => {
     if (!logoMenuOpen) return;
@@ -352,25 +353,7 @@ export function AppShell() {
               <Download className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Install</span>
             </button>
-            <button
-              type="button"
-              onClick={() => navigate('/settings')}
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all relax-focus-ring border border-white/[0.14] bg-white/[0.06] text-white hover:bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-              aria-label={authStatus === 'authenticated' ? 'Account settings' : 'Guest account'}
-            >
-              {authStatus === 'authenticated' && authUser?.artworkUrl ? (
-                <img
-                  src={authUser.artworkUrl}
-                  alt=""
-                  className="h-4 w-4 rounded-full object-cover"
-                />
-              ) : (
-                <User className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {authStatus === 'authenticated' && authUser ? authUser.displayName : 'Guest'}
-              </span>
-            </button>
+            <HeaderAccountMenu />
             <IconButton
               aria-label="Settings"
               size="sm"
@@ -480,6 +463,7 @@ export function AppShell() {
 
       <YouTubeAudioHost />
       <FullPlayerModal />
+      <GuestMigrationModal />
       <QueueDrawer />
       <LyricsDrawerAndModal />
 

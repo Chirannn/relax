@@ -91,6 +91,8 @@ export interface UserProfile {
   preferredLanguage?: string | null;
   preferredRegion?: string | null;
   visibility: 'private' | 'public';
+  authProvider?: string;
+  createdAt?: string | null;
 }
 
 export interface PrivacySettings {
@@ -134,6 +136,7 @@ export interface LyricsApiResult {
 export class RelaxApiClient {
   private readonly cleanBase: string;
   private accessToken: string | null = null;
+  private refreshInFlight: Promise<AuthResponse> | null = null;
 
   constructor(baseUrl: string) {
     this.cleanBase = baseUrl.replace(/\/$/, '');
@@ -143,7 +146,15 @@ export class RelaxApiClient {
     this.accessToken = token;
   }
 
-  private async requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  getAccessToken(): string | null {
+    return this.accessToken;
+  }
+
+  private async requestJson<T>(
+    path: string,
+    init: RequestInit = {},
+    retryAfterRefresh = false,
+  ): Promise<T> {
     const headers = new Headers(init.headers);
     if (init.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -156,6 +167,14 @@ export class RelaxApiClient {
       headers,
       credentials: 'include',
     });
+    if (response.status === 401 && !retryAfterRefresh && !path.startsWith('/auth/')) {
+      try {
+        await this.refreshSession();
+        return await this.requestJson<T>(path, init, true);
+      } catch {
+        // Fall through to normal error handling
+      }
+    }
     if (!response.ok) {
       let detail = `Request failed (${response.status})`;
       try {
@@ -164,7 +183,9 @@ export class RelaxApiClient {
       } catch {
         // ignore non-JSON error body
       }
-      throw new Error(detail);
+      const error = new Error(detail) as Error & { status?: number };
+      error.status = response.status;
+      throw error;
     }
     return response.json() as Promise<T>;
   }
@@ -386,11 +407,23 @@ export class RelaxApiClient {
   }
 
   async refreshSession(): Promise<AuthResponse> {
-    const res = await this.requestJson<AuthResponse>('/auth/refresh', {
-      method: 'POST',
-    });
-    this.accessToken = res.accessToken;
-    return res;
+    if (this.refreshInFlight) {
+      return this.refreshInFlight;
+    }
+    this.refreshInFlight = (async () => {
+      try {
+        const res = await this.requestJson<AuthResponse>(
+          '/auth/refresh',
+          { method: 'POST' },
+          true,
+        );
+        this.accessToken = res.accessToken;
+        return res;
+      } finally {
+        this.refreshInFlight = null;
+      }
+    })();
+    return this.refreshInFlight;
   }
 
   async forgotPassword(email: string): Promise<{ message: string; emailDeliveryConfigured: boolean }> {

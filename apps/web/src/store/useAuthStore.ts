@@ -8,8 +8,15 @@ import type {
 } from '@relax/api-client';
 import { streamingApiClient } from './useStreamingStore';
 import { useAppShellStore } from './useAppShellStore';
+import { useLibraryStore } from './useLibraryStore';
 import { usePlayerShellStore } from './usePlayerShellStore';
 import { useRecommendationStore } from './useRecommendationStore';
+import { secureSessionStorage } from '../services/secureSessionStorage';
+import {
+  GuestMigrationService,
+  type GuestMigrationSummary,
+  type MigrationResult,
+} from '../services/guestMigrationService';
 
 const GUEST_ID_KEY = 'relax.guestProfileId.v1';
 
@@ -27,13 +34,29 @@ export function getOrCreateGuestId(): string {
 
 export type AuthStatus = 'guest' | 'authenticated' | 'loading';
 
+export type AuthLifecycleState =
+  | 'INITIALIZING'
+  | 'RESTORING_SESSION'
+  | 'AUTHENTICATED'
+  | 'GUEST'
+  | 'REFRESHING_SESSION'
+  | 'UNAUTHENTICATED'
+  | 'SESSION_EXPIRED'
+  | 'AUTHENTICATION_ERROR';
+
 interface AuthState {
   status: AuthStatus;
+  authState: AuthLifecycleState;
+  offlineSessionPreserved: boolean;
   user: UserProfile | null;
   guestId: string;
   googleConfigured: boolean;
   googleClientId: string | null;
   pendingGuestMigration: boolean;
+  guestMigrationSummary: GuestMigrationSummary | null;
+  migrationBusy: boolean;
+  migrationError: string | null;
+  lastMigrationResult: MigrationResult | null;
   privacy: PrivacySettings | null;
   sessions: AuthSessionItem[];
   devices: UserDeviceItem[];
@@ -41,6 +64,9 @@ interface AuthState {
   error: string | null;
   busy: boolean;
   restoreSession: () => Promise<void>;
+  setGuestMode: () => void;
+  executeGuestMigration: (opts?: { mergeWithExisting?: boolean; preferGuestPlayback?: boolean }) => Promise<MigrationResult>;
+  retryGuestMigration: () => Promise<MigrationResult>;
   checkGoogleConfig: () => Promise<void>;
   register: (payload: {
     displayName: string;
@@ -79,13 +105,86 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set, get) => {
   let sessionEpoch = 0;
+  let restoreInFlight: Promise<void> | null = null;
+
+  const isAuthHttpError = (err: unknown): boolean => {
+    if (!err || typeof err !== 'object') return false;
+    const status = (err as { status?: number }).status;
+    if (status === 401 || status === 403) return true;
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    return msg.includes('401') || msg.includes('unauthorized') || msg.includes('expired') || msg.includes('revoked');
+  };
+
+  const finalizeAuthenticatedSession = async (
+    user: UserProfile,
+    res: AuthResponse,
+    opts: { isNewAccount?: boolean } = {},
+  ) => {
+    const previousGuestId = get().guestId || getOrCreateGuestId();
+    const guestSummary = GuestMigrationService.inspectGuestData(previousGuestId);
+
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
+    }
+    secureSessionStorage.saveMetadata({
+      userId: user.userId,
+      displayName: user.displayName,
+      email: user.email,
+      artworkUrl: user.artworkUrl,
+      authProvider: user.authProvider ?? 'email',
+      expiresAt: res.expiresAt,
+    });
+    await secureSessionStorage.saveAccessToken(res.accessToken);
+
+    let pendingMigration = false;
+    if (
+      guestSummary.hasAnyData &&
+      !GuestMigrationService.isAlreadyMigrated(previousGuestId, user.userId)
+    ) {
+      if (opts.isNewAccount) {
+        const result = await GuestMigrationService.executeMigration(previousGuestId, user.userId, {
+          mergeWithExisting: true,
+        });
+        set({ lastMigrationResult: result });
+        if (result.status === 'failed') {
+          pendingMigration = true;
+          set({ migrationError: result.error ?? 'Migration failed' });
+        }
+      } else {
+        pendingMigration = true;
+      }
+    }
+
+    useAppShellStore.getState().setActiveProfileId(user.userId);
+    usePlayerShellStore.getState().restoreForProfile(user.userId);
+    await useRecommendationStore.getState().loadForProfile(user.userId, true);
+
+    set({
+      status: 'authenticated',
+      authState: 'AUTHENTICATED',
+      offlineSessionPreserved: false,
+      user,
+      pendingGuestMigration: pendingMigration,
+      guestMigrationSummary: pendingMigration ? guestSummary : null,
+      emailDeliveryConfigured: res.emailDeliveryConfigured,
+      busy: false,
+      error: null,
+    });
+  };
+
   return {
   status: 'guest',
+  authState: 'INITIALIZING',
+  offlineSessionPreserved: false,
   user: null,
   guestId: getOrCreateGuestId(),
   googleConfigured: false,
   googleClientId: null,
   pendingGuestMigration: false,
+  guestMigrationSummary: null,
+  migrationBusy: false,
+  migrationError: null,
+  lastMigrationResult: null,
   privacy: null,
   sessions: [],
   devices: [],
@@ -94,7 +193,45 @@ export const useAuthStore = create<AuthState>((set, get) => {
   busy: false,
 
   clearError: () => set({ error: null }),
-  dismissGuestMigration: () => set({ pendingGuestMigration: false }),
+  dismissGuestMigration: () => set({ pendingGuestMigration: false, guestMigrationSummary: null, migrationError: null }),
+
+  setGuestMode: () => {
+    const guestId = getOrCreateGuestId();
+    useAppShellStore.getState().setActiveProfileId(guestId);
+    set({
+      status: 'guest',
+      authState: 'GUEST',
+      offlineSessionPreserved: false,
+      user: null,
+      guestId,
+    });
+  },
+
+  executeGuestMigration: async (opts) => {
+    const user = get().user;
+    const guestId = get().guestId || getOrCreateGuestId();
+    if (!user) {
+      return {
+        status: 'failed',
+        migratedCounts: { playlists: 0, likedTracks: 0, languages: 0, artists: 0, genres: 0, searchHistory: 0 },
+        error: 'No authenticated destination account.',
+      };
+    }
+    set({ migrationBusy: true, migrationError: null });
+    const result = await GuestMigrationService.executeMigration(guestId, user.userId, opts);
+    set({
+      migrationBusy: false,
+      lastMigrationResult: result,
+      pendingGuestMigration: result.status === 'failed',
+      guestMigrationSummary: result.status === 'failed' ? get().guestMigrationSummary : null,
+      migrationError: result.status === 'failed' ? (result.error ?? 'Migration failed') : null,
+    });
+    return result;
+  },
+
+  retryGuestMigration: async () => {
+    return get().executeGuestMigration({ mergeWithExisting: true });
+  },
 
   checkGoogleConfig: async () => {
     try {
@@ -106,23 +243,107 @@ export const useAuthStore = create<AuthState>((set, get) => {
   },
 
   restoreSession: async () => {
+    if (restoreInFlight) return restoreInFlight;
     const epoch = ++sessionEpoch;
-    set({ status: 'loading', error: null });
-    try {
-      const user = await streamingApiClient.getMe();
-      if (epoch !== sessionEpoch) return;
-      useAppShellStore.getState().setActiveProfileId(user.userId);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
+    set({ status: 'loading', authState: 'RESTORING_SESSION', error: null });
+
+    restoreInFlight = (async () => {
+      try {
+        const storedToken = await secureSessionStorage.loadAccessToken();
+        if (storedToken && !streamingApiClient.getAccessToken()) {
+          streamingApiClient.setAccessToken(storedToken);
+        }
+
+        let user: UserProfile;
+        try {
+          user = await streamingApiClient.getMe();
+        } catch (firstErr) {
+          if (isAuthHttpError(firstErr)) {
+            set({ authState: 'REFRESHING_SESSION' });
+            const refreshed = await streamingApiClient.refreshSession();
+            streamingApiClient.setAccessToken(refreshed.accessToken);
+            await secureSessionStorage.saveAccessToken(refreshed.accessToken);
+            user = await streamingApiClient.getMe();
+            secureSessionStorage.saveMetadata({
+              userId: user.userId,
+              displayName: user.displayName,
+              email: user.email,
+              artworkUrl: user.artworkUrl,
+              authProvider: user.authProvider ?? 'email',
+              expiresAt: refreshed.expiresAt,
+            });
+          } else {
+            throw firstErr;
+          }
+        }
+
+        if (epoch !== sessionEpoch) return;
+        useAppShellStore.getState().setActiveProfileId(user.userId);
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
+        }
+        secureSessionStorage.saveMetadata({
+          userId: user.userId,
+          displayName: user.displayName,
+          email: user.email,
+          artworkUrl: user.artworkUrl,
+          authProvider: user.authProvider ?? 'email',
+          expiresAt: secureSessionStorage.loadMetadata()?.expiresAt ?? new Date(Date.now() + 86400_000).toISOString(),
+        });
+        set({
+          status: 'authenticated',
+          authState: 'AUTHENTICATED',
+          offlineSessionPreserved: false,
+          user,
+        });
+      } catch (err) {
+        if (epoch !== sessionEpoch) return;
+        const meta = secureSessionStorage.loadMetadata();
+        const isOfflineError = !isAuthHttpError(err);
+
+        // Preserve offline authenticated session if we have non-expired cached metadata
+        // and the failure was a temporary network disconnection rather than 401/403
+        if (isOfflineError && meta && new Date(meta.expiresAt).getTime() > Date.now()) {
+          useAppShellStore.getState().setActiveProfileId(meta.userId);
+          set({
+            status: 'authenticated',
+            authState: 'AUTHENTICATED',
+            offlineSessionPreserved: true,
+            user: {
+              userId: meta.userId,
+              email: meta.email,
+              isVerified: true,
+              displayName: meta.displayName,
+              artworkUrl: meta.artworkUrl,
+              visibility: 'private',
+              authProvider: meta.authProvider,
+            },
+          });
+          return;
+        }
+
+        streamingApiClient.setAccessToken(null);
+        await secureSessionStorage.clearAll();
+        const hadLastAuth =
+          typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('relax.lastAuthUserId.v1'));
+        const guestId = getOrCreateGuestId();
+        useAppShellStore.getState().setActiveProfileId(guestId);
+        set({
+          status: 'guest',
+          authState: hadLastAuth ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED',
+          offlineSessionPreserved: false,
+          user: null,
+          guestId,
+          privacy: null,
+          sessions: [],
+          devices: [],
+        });
+      } finally {
+        restoreInFlight = null;
       }
-      set({ status: 'authenticated', user });
-    } catch {
-      if (epoch !== sessionEpoch) return;
-      streamingApiClient.setAccessToken(null);
-      const guestId = getOrCreateGuestId();
-      useAppShellStore.getState().setActiveProfileId(guestId);
-      set({ status: 'guest', user: null, guestId, privacy: null, sessions: [], devices: [] });
-    }
+    })();
+
+    return restoreInFlight;
   },
 
   register: async (payload) => {
@@ -134,16 +355,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
         platform: 'web',
       });
       const user = await streamingApiClient.getMe();
-      set({
-        status: 'authenticated',
-        user,
-        emailDeliveryConfigured: res.emailDeliveryConfigured,
-        busy: false,
-      });
+      await finalizeAuthenticatedSession(user, res, { isNewAccount: true });
       return res;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Registration failed';
-      set({ busy: false, error: message });
+      set({ busy: false, error: message, authState: 'AUTHENTICATION_ERROR' });
       throw err;
     }
   },
@@ -157,23 +373,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
         platform: 'web',
       });
       const user = await streamingApiClient.getMe();
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
-      }
-      useAppShellStore.getState().setActiveProfileId(user.userId);
-      usePlayerShellStore.getState().restoreForProfile(user.userId);
-      await useRecommendationStore.getState().loadForProfile(user.userId, true);
-      await useRecommendationStore.getState().loadForProfile(user.userId, true);
-      set({
-        status: 'authenticated',
-        user,
-        emailDeliveryConfigured: res.emailDeliveryConfigured,
-        busy: false,
-      });
+      await finalizeAuthenticatedSession(user, res, { isNewAccount: false });
       return res;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login failed';
-      set({ busy: false, error: message });
+      set({ busy: false, error: message, authState: 'AUTHENTICATION_ERROR' });
       throw err;
     }
   },
@@ -188,23 +392,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
         platform: 'web',
       });
       const user = await streamingApiClient.getMe();
-      const hadGuestData =
-        typeof localStorage !== 'undefined' &&
-        Boolean(localStorage.getItem('relax.recommendation.profile.v1') || localStorage.getItem('relax.preferences.v2'));
-      useAppShellStore.getState().setActiveProfileId(user.userId);
-      usePlayerShellStore.getState().restoreForProfile(user.userId);
-      await useRecommendationStore.getState().loadForProfile(user.userId, true);
-      set({
-        status: 'authenticated',
-        user,
-        pendingGuestMigration: hadGuestData,
-        emailDeliveryConfigured: res.emailDeliveryConfigured,
-        busy: false,
-      });
+      await finalizeAuthenticatedSession(user, res, { isNewAccount: false });
       return res;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Google Sign-In failed';
-      set({ busy: false, error: message });
+      set({ busy: false, error: message, authState: 'AUTHENTICATION_ERROR' });
       throw err;
     }
   },
@@ -218,18 +410,29 @@ export const useAuthStore = create<AuthState>((set, get) => {
       // Clear local session state even if network is offline
     } finally {
       streamingApiClient.setAccessToken(null);
+      await secureSessionStorage.clearAll();
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem('relax.lastAuthUserId.v1');
       }
+      useLibraryStore.setState({
+        playlists: [],
+        likedTracks: [],
+        savedAlbums: [],
+        followedArtists: [],
+      });
       const guestId = getOrCreateGuestId();
       useAppShellStore.getState().setActiveProfileId(guestId);
       usePlayerShellStore.getState().restoreForProfile(guestId);
       void useRecommendationStore.getState().loadForProfile(guestId, false);
       set({
         status: 'guest',
+        authState: 'UNAUTHENTICATED',
+        offlineSessionPreserved: false,
         user: null,
         guestId,
         pendingGuestMigration: false,
+        guestMigrationSummary: null,
+        migrationError: null,
         privacy: null,
         sessions: [],
         devices: [],

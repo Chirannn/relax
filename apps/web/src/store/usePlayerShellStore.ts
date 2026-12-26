@@ -8,6 +8,11 @@ import type {
   RepeatMode,
   Track,
 } from '@relax/shared-types';
+import { youtubePlayerBridge } from '../services/youtubePlayerBridge';
+
+function isYouTubeTrack(track: Track | null | undefined): track is Track {
+  return Boolean(track && (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe'));
+}
 
 const sharedAdapter = new Html5AudioAdapter();
 export const playbackController = new PlaybackController(sharedAdapter);
@@ -55,6 +60,10 @@ const initialState = playbackController.getState();
 
 export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
   playbackController.subscribe((pbState, upcomingQueue) => {
+    const activeTrack = get()?.currentTrack;
+    if (isYouTubeTrack(activeTrack) && pbState.currentTrack?.id !== activeTrack.id) {
+      return;
+    }
     set({
       status: pbState.status,
       currentTrack: pbState.currentTrack,
@@ -72,6 +81,36 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       error: pbState.error,
       statusNotice: pbState.error ? pbState.error.message : null,
     });
+  });
+
+  youtubePlayerBridge.setCallbacks({
+    onStateChange: (isPlaying, isBuffering) => {
+      if (!isYouTubeTrack(get().currentTrack)) return;
+      set({
+        isPlaying,
+        isBuffering,
+        status: isBuffering ? 'buffering' : isPlaying ? 'playing' : 'paused',
+      });
+    },
+    onProgress: (positionMs, durationMs) => {
+      if (!isYouTubeTrack(get().currentTrack)) return;
+      set((state) => ({
+        positionMs,
+        durationMs: durationMs > 0 ? durationMs : state.durationMs,
+      }));
+    },
+    onEnded: () => {
+      if (!isYouTubeTrack(get().currentTrack)) return;
+      if (get().repeatMode === 'one') {
+        youtubePlayerBridge.seekToMs(0);
+        youtubePlayerBridge.play();
+        set({ isPlaying: true, positionMs: 0 });
+      }
+    },
+    onError: (message) => {
+      if (!isYouTubeTrack(get().currentTrack)) return;
+      set({ isPlaying: false, isBuffering: false, statusNotice: message });
+    },
   });
 
   return {
@@ -94,17 +133,22 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     statusNotice: null,
 
     selectTrack: (track) => {
-      if (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe') {
+      if (isYouTubeTrack(track)) {
         playbackController.engine.pause();
         set({
           currentTrack: track,
+          status: 'buffering',
           isPlaying: true,
-          isFullPlayerOpen: true,
+          isBuffering: true,
+          positionMs: 0,
+          durationMs: track.durationMs ?? 0,
           error: null,
-          statusNotice: 'Playing via official YouTube Player',
+          statusNotice: null,
         });
+        void youtubePlayerBridge.loadAndPlay(track, get().volume, get().isMuted);
         return;
       }
+      youtubePlayerBridge.stop();
       void playbackController.playTrack(track);
     },
 
@@ -133,8 +177,19 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     },
 
     togglePlayPause: () => {
-      if (!get().currentTrack) {
+      const current = get().currentTrack;
+      if (!current) {
         set({ statusNotice: 'Select a track from your library or a connected provider to play.' });
+        return;
+      }
+      if (isYouTubeTrack(current)) {
+        if (get().isPlaying) {
+          youtubePlayerBridge.pause();
+          set({ isPlaying: false, status: 'paused' });
+        } else {
+          youtubePlayerBridge.play();
+          set({ isPlaying: true, status: 'playing' });
+        }
         return;
       }
       void playbackController.togglePlayPause();
@@ -149,15 +204,29 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     },
 
     seek: (positionMs) => {
+      if (isYouTubeTrack(get().currentTrack)) {
+        youtubePlayerBridge.seekToMs(positionMs);
+        set({ positionMs });
+        return;
+      }
       playbackController.seek(positionMs);
     },
 
     setVolume: (volume) => {
       playbackController.setVolume(volume);
+      youtubePlayerBridge.setVolume(volume, get().isMuted);
+      if (isYouTubeTrack(get().currentTrack)) {
+        set({ volume });
+      }
     },
 
     toggleMute: () => {
+      const nextMuted = !get().isMuted;
       playbackController.toggleMute();
+      youtubePlayerBridge.setVolume(get().volume, nextMuted);
+      if (isYouTubeTrack(get().currentTrack)) {
+        set({ isMuted: nextMuted });
+      }
     },
 
     toggleShuffle: () => {

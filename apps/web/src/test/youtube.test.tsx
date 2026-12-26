@@ -3,7 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { Track } from '@relax/shared-types';
 import { YouTubeEmbedPlayer } from '../components/player/YouTubeEmbedPlayer';
+import { FullPlayerModal } from '../components/shell/FullPlayerModal';
 import { SearchPage } from '../pages/SearchPage';
+import { usePlayerShellStore } from '../store/usePlayerShellStore';
 
 describe('RELAX Spotify & YouTube Playback Routing', () => {
   it('renders official YouTube IFrame player for YouTube tracks', () => {
@@ -72,5 +74,38 @@ describe('RELAX Spotify & YouTube Playback Routing', () => {
     );
     expect(screen.getByLabelText('YouTube URL import')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Play YouTube URL/i })).toBeInTheDocument();
+  });
+
+  it('hides video player in FullPlayerModal and supports pause/resume for YouTube tracks', () => {
+    const ytTrack: Track = {
+      id: 'youtube:abc123',
+      title: 'Why This Kolaveri Di',
+      artists: [{ id: 'youtube:channel:sony', name: 'Sony Music India' }],
+      durationMs: 250000,
+      sourceType: 'stream',
+      providerId: 'youtube',
+      providerTrackId: 'abc123',
+      audioFormat: 'youtube_iframe',
+      sourceUri: 'https://www.youtube.com/embed/abc123?enablejsapi=1',
+      isPlayable: true,
+    };
+
+    usePlayerShellStore.getState().selectTrack(ytTrack);
+    usePlayerShellStore.setState({ isFullPlayerOpen: true });
+    expect(usePlayerShellStore.getState().isPlaying).toBe(true);
+
+    usePlayerShellStore.getState().togglePlayPause();
+    expect(usePlayerShellStore.getState().isPlaying).toBe(false);
+
+    usePlayerShellStore.getState().togglePlayPause();
+    expect(usePlayerShellStore.getState().isPlaying).toBe(true);
+
+    const { container } = render(
+      <MemoryRouter>
+        <FullPlayerModal />
+      </MemoryRouter>,
+    );
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.getByText('Why This Kolaveri Di')).toBeInTheDocument();
   });
 });

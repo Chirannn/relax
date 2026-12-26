@@ -40,6 +40,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FullPlayerModal } from './FullPlayerModal';
 import { LyricsDrawerAndModal } from '../lyrics/LyricsDrawerAndModal';
+import { YouTubeAudioHost } from '../player/YouTubeAudioHost';
 import { PlayerBar } from './PlayerBar';
 import { QueueDrawer } from './QueueDrawer';
 
@@ -310,6 +311,7 @@ export function AppShell() {
         )}
       </NavigationDrawer>
 
+      <YouTubeAudioHost />
       <FullPlayerModal />
       <QueueDrawer />
       <LyricsDrawerAndModal />

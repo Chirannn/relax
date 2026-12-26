@@ -66,3 +66,36 @@ def test_google_token_endpoint_rejects_invalid_token_without_500(monkeypatch) ->
         assert resp.status_code == 401
     finally:
         get_settings.cache_clear()
+
+
+def test_google_token_endpoint_full_login_flow(monkeypatch) -> None:
+    from google.oauth2 import id_token as google_id_token
+
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+    get_settings.cache_clear()
+    monkeypatch.setattr(
+        google_id_token,
+        "verify_oauth2_token",
+        lambda token, req, aud: {
+            "iss": "https://accounts.google.com",
+            "sub": "google_sub_test_12345",
+            "email": "google.tester@example.com",
+            "email_verified": True,
+            "name": "Google Tester",
+            "picture": "https://example.com/avatar.png",
+        },
+    )
+    try:
+        resp = client.post(
+            "/api/v1/auth/google/token",
+            json={"idToken": "valid.mock.google.id.token.string"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["email"] == "google.tester@example.com"
+        assert body["accessToken"]
+        assert body["userId"].startswith("usr_")
+    finally:
+        get_settings.cache_clear()

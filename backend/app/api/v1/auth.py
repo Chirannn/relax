@@ -191,7 +191,7 @@ def login_with_google_token(
         raise HTTPException(status_code=403, detail="Account is disabled.")
 
     sess, raw_token = _issue_session(db, response, user, body.deviceName, body.platform, body.rememberMe)
-    log_security_event(db, "google_login_success", user_id=user.id, ip_address=client_ip)
+    log_security_event(db, "google_login_success", user_id=user.id, detail=f"ip:{client_ip}")
     db.commit()
     profile = db.scalar(select(UserProfileModel).where(UserProfileModel.user_id == user.id))
     return AuthResponseOut(

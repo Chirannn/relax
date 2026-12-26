@@ -104,9 +104,9 @@ describe('RELAX Main Application Interface', () => {
       </MemoryRouter>
     );
 
-    const collapseBtn = screen.getByRole('button', { name: 'Collapse sidebar' });
+    const collapseBtn = screen.getByRole('button', { name: 'Collapse bottom panel' });
     fireEvent.click(collapseBtn);
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand bottom panel' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle queue panel' }));
     expect(screen.getByRole('dialog', { name: 'Playback Queue' })).toBeInTheDocument();

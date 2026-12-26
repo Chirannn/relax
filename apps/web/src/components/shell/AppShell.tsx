@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
   Disc3,
@@ -11,11 +13,8 @@ import {
   Home,
   Library,
   ListMusic,
-  Menu,
   Mic2,
   MonitorSpeaker,
-  PanelLeftClose,
-  PanelLeftOpen,
   Radio,
   Search,
   Settings,
@@ -24,13 +23,8 @@ import {
 } from 'lucide-react';
 import {
   Badge,
-  Divider,
   IconButton,
-  MobileNavigation,
-  NavigationDrawer,
   SearchInput,
-  SidebarItem,
-  TopNavigation,
 } from '@relax/ui';
 import { catalogService } from '../../services/catalogService';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
@@ -43,6 +37,7 @@ import { LyricsDrawerAndModal } from '../lyrics/LyricsDrawerAndModal';
 import { YouTubeAudioHost } from '../player/YouTubeAudioHost';
 import { PlayerBar } from './PlayerBar';
 import { QueueDrawer } from './QueueDrawer';
+import { ScatteredBackdrop } from './ScatteredBackdrop';
 
 const PRIMARY_NAV = [
   { path: '/', label: 'Home', icon: Home },
@@ -61,6 +56,9 @@ const LIBRARY_SHORTCUTS = [
   { path: '/podcasts', label: 'Podcasts', icon: Radio },
   { path: '/audiobooks', label: 'Audiobooks', icon: BookOpen },
   { path: '/downloads', label: 'Downloads', icon: Download },
+  { path: '/connect', label: 'RELAX Connect', icon: MonitorSpeaker },
+  { path: '/social', label: 'Friends & Rooms', icon: Users },
+  { path: '/settings', label: 'Settings', icon: Settings },
 ] as const;
 
 export function AppShell() {
@@ -72,10 +70,8 @@ export function AppShell() {
 
   const {
     sidebarCollapsed,
-    mobileDrawerOpen,
     backendHealth,
     toggleSidebar,
-    setMobileDrawerOpen,
     setBackendHealth,
   } = useAppShellStore();
   const { status: authStatus, user: authUser, restoreSession } = useAuthStore();
@@ -111,205 +107,140 @@ export function AppShell() {
     path === '/' ? location.pathname === '/' : location.pathname === path;
 
   return (
-    <div className="h-screen w-full overflow-hidden bg-relax-bg text-relax-text flex flex-col">
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Desktop Persistent Sidebar */}
-        <aside
-          aria-label="Primary sidebar"
-          className={`hidden md:flex flex-col border-r border-relax-border bg-relax-bg shrink-0 transition-all duration-200 ${
-            sidebarCollapsed ? 'w-[72px]' : 'w-60'
-          }`}
-        >
-          <div className="h-16 px-4 flex items-center justify-between border-b border-relax-border">
-            {!sidebarCollapsed && (
-              <button
-                type="button"
-                onClick={() => navigate('/')}
-                className="flex items-center gap-2.5 text-left relax-focus-ring"
-              >
-                <Disc3 className="h-5 w-5 text-relax-text" aria-hidden="true" />
-                <span className="font-semibold tracking-tight text-base">RELAX</span>
-              </button>
-            )}
+    <div className="relax-scattered-shell relative h-screen w-full overflow-hidden bg-relax-bg text-relax-text flex flex-col">
+      <ScatteredBackdrop />
+
+      {/* Top Search & Sign-In Header (Flexbox for Mobile & Desktop) */}
+      <header className="relative z-20 shrink-0 border-b border-relax-border bg-relax-bg/85 backdrop-blur-md px-3 sm:px-6 py-2.5">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="order-1 flex items-center gap-2 text-left relax-focus-ring shrink-0"
+          >
+            <Disc3 className="h-5 w-5 text-relax-text" aria-hidden="true" />
+            <span className="font-semibold tracking-tight text-base">RELAX</span>
+          </button>
+
+          <form
+            onSubmit={handleQuickSearchSubmit}
+            className="order-3 md:order-2 w-full md:flex-1 md:max-w-xl"
+          >
+            <SearchInput
+              value={quickSearch}
+              onValueChange={setQuickSearch}
+              placeholder="Search songs, albums, artists, playlists..."
+              aria-label="Quick search"
+            />
+          </form>
+
+          <div className="order-2 md:order-3 flex items-center gap-2 shrink-0">
+            <Badge variant="outline" className="hidden sm:inline-flex">
+              {backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}
+            </Badge>
+            <button
+              type="button"
+              onClick={() => navigate(authStatus === 'authenticated' ? '/settings' : '/auth')}
+              className="inline-flex items-center gap-1.5 rounded-md border border-relax-border bg-relax-surface px-3 py-1.5 text-xs font-medium text-relax-text hover:bg-relax-hover transition-colors"
+              aria-label={authStatus === 'authenticated' ? 'Account settings' : 'Sign In'}
+            >
+              <User className="h-3.5 w-3.5" />
+              <span>
+                {authStatus === 'authenticated' && authUser ? authUser.displayName : 'Sign In'}
+              </span>
+            </button>
             <IconButton
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label="Settings"
               size="sm"
-              onClick={toggleSidebar}
-              icon={
-                sidebarCollapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" />
-                ) : (
-                  <PanelLeftClose className="h-4 w-4" />
-                )
-              }
+              onClick={() => navigate('/settings')}
+              icon={<Settings className="h-4 w-4" />}
             />
           </div>
+        </div>
+      </header>
 
-          <nav aria-label="Main navigation" className="flex-1 overflow-y-auto py-3 space-y-1">
-            {PRIMARY_NAV.map((item) => {
-              const Icon = item.icon;
-              return (
-                <SidebarItem
-                  key={item.path}
-                  label={item.label}
-                  icon={<Icon className="h-4 w-4" />}
-                  active={isNavActive(item.path)}
-                  collapsed={sidebarCollapsed}
-                  onClick={() => navigate(item.path)}
-                />
-              );
-            })}
+      {/* Main Scrollable Content */}
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-5 sm:px-6 lg:px-8">
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
+      </main>
 
-            <Divider className="my-3" />
-
-            {!sidebarCollapsed && (
-              <p className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-relax-text-muted">
-                Library
-              </p>
-            )}
-
+      {/* Bottom Toggleable Side-Panel & Navigation Dock */}
+      <div className="relative z-20 shrink-0 border-t border-relax-border bg-relax-bg-secondary/95 backdrop-blur-md">
+        {!sidebarCollapsed && (
+          <nav
+            aria-label="Extended navigation"
+            className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-relax-border max-h-32 overflow-y-auto"
+          >
             {LIBRARY_SHORTCUTS.map((item) => {
               const Icon = item.icon;
+              const active =
+                location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
               return (
-                <SidebarItem
+                <button
                   key={item.path}
-                  label={item.label}
-                  icon={<Icon className="h-4 w-4" />}
-                  active={location.pathname === item.path}
-                  collapsed={sidebarCollapsed}
+                  type="button"
                   onClick={() => navigate(item.path)}
-                />
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                    active
+                      ? 'border-relax-text bg-relax-text text-relax-bg font-medium'
+                      : 'border-relax-border bg-relax-surface/80 text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
               );
             })}
           </nav>
+        )}
 
-          <div className="border-t border-relax-border py-2">
-            <SidebarItem
-              label="RELAX Connect"
-              icon={<MonitorSpeaker className="h-4 w-4" />}
-              active={location.pathname.startsWith('/connect')}
-              collapsed={sidebarCollapsed}
-              onClick={() => navigate('/connect')}
-            />
-            <SidebarItem
-              label="Friends & Rooms"
-              icon={<Users className="h-4 w-4" />}
-              active={location.pathname.startsWith('/social')}
-              collapsed={sidebarCollapsed}
-              onClick={() => navigate('/social')}
-            />
-            <SidebarItem
-              label="Settings"
-              icon={<Settings className="h-4 w-4" />}
-              active={location.pathname.startsWith('/settings')}
-              collapsed={sidebarCollapsed}
-              onClick={() => navigate('/settings')}
-            />
-          </div>
-        </aside>
-
-        {/* Main Content Column */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <TopNavigation
-            left={
-              <div className="flex items-center gap-2">
-                <IconButton
-                  aria-label="Open navigation menu"
-                  size="sm"
-                  className="md:hidden"
-                  onClick={() => setMobileDrawerOpen(true)}
-                  icon={<Menu className="h-5 w-5" />}
-                />
-                <span className="md:hidden font-semibold tracking-tight text-base">RELAX</span>
-              </div>
-            }
-            center={
-              <form onSubmit={handleQuickSearchSubmit} className="w-full">
-                <SearchInput
-                  value={quickSearch}
-                  onValueChange={setQuickSearch}
-                  placeholder="Search songs, albums, artists, playlists..."
-                  aria-label="Quick search"
-                />
-              </form>
-            }
-            right={
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="hidden sm:inline-flex">
-                  {backendHealth ? `API: ${backendHealth.status.toUpperCase()}` : 'API: Offline'}
-                </Badge>
+        <nav
+          aria-label="Main navigation"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5"
+        >
+          <div className="flex flex-1 flex-wrap items-center justify-center sm:justify-start gap-1">
+            {PRIMARY_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = isNavActive(item.path);
+              return (
                 <button
+                  key={item.path}
                   type="button"
-                  onClick={() => navigate(authStatus === 'authenticated' ? '/settings' : '/auth')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-relax-border bg-relax-surface px-2.5 py-1 text-xs font-medium text-relax-text hover:bg-relax-hover transition-colors"
-                  aria-label={authStatus === 'authenticated' ? 'Account settings' : 'Sign In'}
+                  onClick={() => navigate(item.path)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-relax-text text-relax-bg'
+                      : 'text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover'
+                  }`}
                 >
-                  <User className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">
-                    {authStatus === 'authenticated' && authUser ? authUser.displayName : 'Sign In'}
-                  </span>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
                 </button>
-                <IconButton
-                  aria-label="Settings"
-                  size="sm"
-                  onClick={() => navigate('/settings')}
-                  icon={<Settings className="h-4 w-4" />}
-                />
-              </div>
-            }
-          />
+              );
+            })}
+          </div>
 
-          <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
-            <ErrorBoundary>
-              <Outlet />
-            </ErrorBoundary>
-          </main>
-        </div>
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? 'Expand bottom panel' : 'Collapse bottom panel'}
+            aria-expanded={!sidebarCollapsed}
+            onClick={toggleSidebar}
+            className="inline-flex items-center gap-1 rounded-md border border-relax-border bg-relax-surface px-2.5 py-1.5 text-xs text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover transition-colors shrink-0"
+          >
+            {sidebarCollapsed ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">{sidebarCollapsed ? 'More' : 'Less'}</span>
+          </button>
+        </nav>
       </div>
 
       {/* Persistent Player Shell */}
       <PlayerBar />
-
-      {/* Mobile Bottom Navigation */}
-      <div className="md:hidden shrink-0">
-        <MobileNavigation
-          items={PRIMARY_NAV.map((item) => {
-            const Icon = item.icon;
-            return {
-              id: item.path,
-              label: item.label,
-              icon: <Icon className="h-5 w-5" />,
-              active: isNavActive(item.path),
-              onClick: () => navigate(item.path),
-            };
-          })}
-        />
-      </div>
-
-      {/* Mobile / Tablet Navigation Drawer */}
-      <NavigationDrawer
-        open={mobileDrawerOpen}
-        onClose={() => setMobileDrawerOpen(false)}
-        title="RELAX"
-      >
-        {[...PRIMARY_NAV, ...LIBRARY_SHORTCUTS, { path: '/settings', label: 'Settings', icon: Settings }].map(
-          (item) => {
-            const Icon = item.icon;
-            return (
-              <SidebarItem
-                key={item.path}
-                label={item.label}
-                icon={<Icon className="h-4 w-4" />}
-                active={location.pathname === item.path}
-                onClick={() => {
-                  navigate(item.path);
-                  setMobileDrawerOpen(false);
-                }}
-              />
-            );
-          }
-        )}
-      </NavigationDrawer>
 
       <YouTubeAudioHost />
       <FullPlayerModal />

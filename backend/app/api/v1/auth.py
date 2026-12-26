@@ -237,6 +237,7 @@ def _issue_session(
         expires_at=exp,
     )
     db.add(sess)
+    db.flush()
     db.add(
         DeviceModel(
             id=f"dev-{uuid.uuid4().hex[:12]}",
@@ -282,6 +283,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: DBSessi
     profile = UserProfileModel(user_id=user.id, display_name=body.displayName.strip())
     privacy = UserPrivacySettingsModel(user_id=user.id)
     db.add(user)
+    db.flush()
     db.add(profile)
     db.add(privacy)
 

@@ -313,7 +313,11 @@ class YouTubeProvider(BaseMusicProvider):
         tracks.sort(
             key=lambda t: (
                 0 if t.isPlayable else 1,
-                0 if (t.artists and _is_official_music_channel(t.artists[0].name)) else 1,
+                0
+                if _is_official_music_channel(
+                    str((snippets.get(t.providerTrackId) or {}).get("channelTitle") or "")
+                )
+                else 1,
             )
         )
         self._last_refresh_at = time.time()
@@ -354,6 +358,7 @@ class YouTubeProvider(BaseMusicProvider):
             return []
 
         tracks: list[NormalizedTrack] = []
+        official_vids: set[str] = set()
         for section in sections:
             items = (section.get("itemSectionRenderer") or {}).get("contents") or []
             for item in items:
@@ -376,6 +381,8 @@ class YouTubeProvider(BaseMusicProvider):
                 length_text = str((vr.get("lengthText") or {}).get("simpleText") or "")
                 duration_ms = parse_duration_text_ms(length_text)
 
+                if _is_official_music_channel(channel_name):
+                    official_vids.add(vid)
                 tracks.append(
                     NormalizedTrack(
                         id=f"youtube:{vid}",
@@ -400,7 +407,7 @@ class YouTubeProvider(BaseMusicProvider):
                 break
 
         tracks.sort(
-            key=lambda t: 0 if (t.artists and _is_official_music_channel(t.artists[0].name)) else 1
+            key=lambda t: 0 if t.providerTrackId in official_vids else 1
         )
         return tracks
 

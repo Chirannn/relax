@@ -435,7 +435,9 @@ export function AppShell() {
           </div>
         )}
         <ErrorBoundary>
-          <Outlet />
+          <div key={location.pathname} className="relax-page-enter">
+            <Outlet />
+          </div>
         </ErrorBoundary>
       </main>
 

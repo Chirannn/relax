@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { EyeOff, Radio } from 'lucide-react';
+import { EyeOff, Play, Radio, RefreshCw, Shuffle } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
@@ -20,7 +20,7 @@ export function HomePage() {
   const { homeSections, homeLoading, homeError, activeRadioLabel, loadHomeDiscovery, startRadio, exitRadio, hideTrack } =
     useDiscoveryStore();
   const { tracks: localTracks, init: initLocal } = useLocalMusicStore();
-  const { playCollection } = usePlayerShellStore();
+  const { currentTrack, isPlaying, playCollection } = usePlayerShellStore();
   const {
     dailyMixes,
     madeForYou,
@@ -64,22 +64,79 @@ export function HomePage() {
   return (
     <Container>
       <Stack gap="lg">
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-relax-border pb-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-relax-text-muted">
+        <header className="relax-vinyl-grooves relative overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0a0a0a] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-relax-text-muted">
               RELAX — Music. Without distractions.
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-relax-text mt-1">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-relax-text">
               {getGreeting()}
             </h1>
+            {(preferredLanguages.length > 0 || favoriteArtists.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {preferredLanguages.map((lang) => (
+                  <Badge key={lang} variant="default">
+                    {lang}
+                  </Badge>
+                ))}
+                {favoriteArtists.slice(0, 3).map((artist) => (
+                  <Badge key={artist} variant="outline">
+                    {artist}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {currentTrack && (
+              <p className="text-xs text-relax-text-secondary pt-1 flex items-center gap-2">
+                <span className={`inline-block h-2 w-2 rounded-full ${isPlaying ? 'bg-white animate-pulse' : 'bg-white/40'}`} />
+                <span>
+                  {isPlaying ? 'Now Playing:' : 'Paused:'}{' '}
+                  <strong className="text-white font-medium">{currentTrack.title}</strong>
+                </span>
+              </p>
+            )}
           </div>
-          {activeRadioLabel && (
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {madeForYou.length > 0 && (
+              <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<Play className="h-3.5 w-3.5 fill-current" />}
+                  onClick={() => playCollection(madeForYou.map((item) => item.track), 0)}
+                >
+                  Play Mix
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Shuffle className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    const tracks = madeForYou.map((item) => item.track).sort(() => Math.random() - 0.5);
+                    playCollection(tracks, 0);
+                  }}
+                >
+                  Shuffle
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${homeLoading || personalizedLoading ? 'animate-spin' : ''}`} />}
+              onClick={() => {
+                void loadHomeDiscovery();
+                void fetchPersonalizedForPreferences();
+              }}
+            >
+              Refresh
+            </Button>
+            {activeRadioLabel && (
               <Button variant="secondary" size="sm" leftIcon={<Radio className="h-3.5 w-3.5" />} onClick={exitRadio}>
                 {activeRadioLabel} (Exit)
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
 
         {personalizedLoading && personalizedTracks.length === 0 && (

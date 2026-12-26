@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Pause, Play } from 'lucide-react';
 import type { Track } from '@relax/shared-types';
 import { AlbumArtwork } from '@relax/ui';
@@ -45,10 +45,13 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
         return (
           <article
             key={track.id}
-            className={`group relative w-[156px] sm:w-[186px] rounded-2xl border bg-[#0e0e0e]/95 p-3 shadow-xl transition-all duration-200 hover:rotate-0 hover:-translate-y-1 hover:scale-[1.02] hover:z-10 ${scatterClass} ${
-              isCurrent
-                ? 'border-relax-text ring-1 ring-relax-text/40'
-                : 'border-[#2a2a2a] hover:border-[#555555]'
+            style={{ '--stagger-index': idx } as CSSProperties}
+            className={`relax-stagger-in group relative w-[156px] sm:w-[186px] rounded-2xl border bg-[#0e0e0e]/95 p-3 shadow-xl transition-all duration-200 hover:rotate-0 hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.985] hover:z-10 ${scatterClass} ${
+              activePlaying
+                ? 'border-white relax-playing-glow'
+                : isCurrent
+                  ? 'border-relax-text ring-1 ring-relax-text/40'
+                  : 'border-[#2a2a2a] hover:border-[#555555]'
             }`}
           >
             <button
@@ -57,11 +60,23 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
               aria-label={`Play ${track.title}`}
               className="w-full text-left focus:outline-none"
             >
-              <AlbumArtwork
-                src={track.artworkUrl ?? track.album?.artworkUrl}
-                alt={track.title}
-                className="w-full aspect-square rounded-xl mb-2.5"
-              />
+              <div className="relative">
+                <AlbumArtwork
+                  src={track.artworkUrl ?? track.album?.artworkUrl}
+                  alt={track.title}
+                  className="w-full aspect-square rounded-xl mb-2.5"
+                />
+                {activePlaying && (
+                  <span
+                    aria-label="Playing"
+                    className="absolute bottom-4 right-2 flex items-end gap-0.5 rounded-full bg-black/80 px-2 py-1 border border-white/25 backdrop-blur-sm h-6"
+                  >
+                    <span className="w-0.5 h-3 bg-white rounded-full relax-eq-bar-1" />
+                    <span className="w-0.5 h-3 bg-white rounded-full relax-eq-bar-2" />
+                    <span className="w-0.5 h-3 bg-white rounded-full relax-eq-bar-3" />
+                  </span>
+                )}
+              </div>
               <p className="text-xs font-semibold text-relax-text truncate">{track.title}</p>
               <p className="text-[11px] text-relax-text-secondary truncate mt-0.5">{artistNames}</p>
             </button>

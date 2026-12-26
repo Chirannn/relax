@@ -105,6 +105,29 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         youtubePlayerBridge.seekToMs(0);
         youtubePlayerBridge.play();
         set({ isPlaying: true, positionMs: 0 });
+        return;
+      }
+      const nextEntry = playbackController.queue.advance(false);
+      if (!nextEntry) {
+        set({ isPlaying: false, status: 'paused', queue: playbackController.queue.getUpcoming() });
+        return;
+      }
+      if (isYouTubeTrack(nextEntry.track)) {
+        set({
+          currentTrack: nextEntry.track,
+          currentQueueEntryId: nextEntry.queueEntryId,
+          queue: playbackController.queue.getUpcoming(),
+          status: 'buffering',
+          isPlaying: true,
+          isBuffering: true,
+          positionMs: 0,
+          durationMs: nextEntry.track.durationMs ?? 0,
+          error: null,
+        });
+        void youtubePlayerBridge.loadAndPlay(nextEntry.track, get().volume, get().isMuted);
+      } else {
+        youtubePlayerBridge.stop();
+        void playbackController.playTrack(nextEntry.track);
       }
     },
     onError: (message) => {
@@ -135,8 +158,11 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     selectTrack: (track) => {
       if (isYouTubeTrack(track)) {
         playbackController.engine.pause();
+        const entry = playbackController.queue.playSelected(track);
         set({
           currentTrack: track,
+          currentQueueEntryId: entry.queueEntryId,
+          queue: playbackController.queue.getUpcoming(),
           status: 'buffering',
           isPlaying: true,
           isBuffering: true,
@@ -153,6 +179,28 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     },
 
     playCollection: (tracks, startIndex = 0) => {
+      const target = tracks[startIndex] ?? tracks[0];
+      if (!target) return;
+      if (isYouTubeTrack(target)) {
+        playbackController.engine.pause();
+        const entry = playbackController.queue.playCollection(tracks, startIndex);
+        if (!entry) return;
+        set({
+          currentTrack: entry.track,
+          currentQueueEntryId: entry.queueEntryId,
+          queue: playbackController.queue.getUpcoming(),
+          status: 'buffering',
+          isPlaying: true,
+          isBuffering: true,
+          positionMs: 0,
+          durationMs: entry.track.durationMs ?? 0,
+          error: null,
+          statusNotice: null,
+        });
+        void youtubePlayerBridge.loadAndPlay(entry.track, get().volume, get().isMuted);
+        return;
+      }
+      youtubePlayerBridge.stop();
       void playbackController.playCollection(tracks, startIndex);
     },
 
@@ -196,10 +244,64 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     },
 
     nextTrack: () => {
+      if (isYouTubeTrack(get().currentTrack) || isYouTubeTrack(playbackController.queue.getUpcoming()[0]?.track)) {
+        const nextEntry = playbackController.queue.advance(true);
+        if (!nextEntry) return;
+        if (isYouTubeTrack(nextEntry.track)) {
+          playbackController.engine.pause();
+          set({
+            currentTrack: nextEntry.track,
+            currentQueueEntryId: nextEntry.queueEntryId,
+            queue: playbackController.queue.getUpcoming(),
+            status: 'buffering',
+            isPlaying: true,
+            isBuffering: true,
+            positionMs: 0,
+            durationMs: nextEntry.track.durationMs ?? 0,
+            error: null,
+          });
+          void youtubePlayerBridge.loadAndPlay(nextEntry.track, get().volume, get().isMuted);
+        } else {
+          youtubePlayerBridge.stop();
+          void playbackController.playTrack(nextEntry.track);
+        }
+        return;
+      }
       void playbackController.next();
     },
 
     previousTrack: () => {
+      if (isYouTubeTrack(get().currentTrack)) {
+        if (get().positionMs > 3000) {
+          youtubePlayerBridge.seekToMs(0);
+          set({ positionMs: 0 });
+          return;
+        }
+        const prevEntry = playbackController.queue.previous();
+        if (!prevEntry) {
+          youtubePlayerBridge.seekToMs(0);
+          set({ positionMs: 0 });
+          return;
+        }
+        if (isYouTubeTrack(prevEntry.track)) {
+          set({
+            currentTrack: prevEntry.track,
+            currentQueueEntryId: prevEntry.queueEntryId,
+            queue: playbackController.queue.getUpcoming(),
+            status: 'buffering',
+            isPlaying: true,
+            isBuffering: true,
+            positionMs: 0,
+            durationMs: prevEntry.track.durationMs ?? 0,
+            error: null,
+          });
+          void youtubePlayerBridge.loadAndPlay(prevEntry.track, get().volume, get().isMuted);
+        } else {
+          youtubePlayerBridge.stop();
+          void playbackController.playTrack(prevEntry.track);
+        }
+        return;
+      }
       void playbackController.previous();
     },
 

@@ -74,7 +74,15 @@ export function PlayerBar() {
 
       {/* Desktop & Tablet full player bar */}
       <div className="hidden md:grid grid-cols-3 items-center gap-4 px-4 py-2.5 h-20">
-        <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            if (currentTrack) setFullPlayerOpen(true);
+          }}
+          disabled={!currentTrack}
+          aria-label={currentTrack ? `Open Now Playing for ${currentTrack.title}` : 'No track selected'}
+          className="flex items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity disabled:opacity-100 disabled:cursor-default cursor-pointer"
+        >
           <AlbumCover
             src={currentTrack?.artworkUrl ?? currentTrack?.album?.artworkUrl}
             albumTitle={currentTrack?.title ?? 'RELAX'}
@@ -86,7 +94,7 @@ export function PlayerBar() {
             </p>
             <p className="text-xs text-relax-text-secondary truncate">{artistNames}</p>
           </div>
-        </div>
+        </button>
 
         <div className="flex flex-col items-center gap-1 max-w-md w-full mx-auto">
           <PlaybackControl
@@ -117,27 +125,43 @@ export function PlayerBar() {
           <IconButton
             aria-label="Open RELAX Connect"
             size="sm"
-            onClick={() => navigate('/connect')}
+            onClick={() => {
+              setQueueOpen(false);
+              setLyricsOpen(false);
+              navigate('/connect');
+            }}
             icon={<MonitorSpeaker className="h-4 w-4" />}
           />
           <IconButton
             aria-label="Toggle lyrics panel"
             aria-pressed={isLyricsOpen}
             size="sm"
-            onClick={() => setLyricsOpen(!isLyricsOpen)}
+            onClick={() => {
+              const next = !isLyricsOpen;
+              if (next) setQueueOpen(false);
+              setLyricsOpen(next);
+            }}
             icon={<Mic2 className="h-4 w-4" />}
           />
           <IconButton
             aria-label="Toggle queue panel"
             aria-pressed={isQueueOpen}
             size="sm"
-            onClick={() => setQueueOpen(!isQueueOpen)}
+            onClick={() => {
+              const next = !isQueueOpen;
+              if (next) setLyricsOpen(false);
+              setQueueOpen(next);
+            }}
             icon={<ListMusic className="h-4 w-4" />}
           />
           <IconButton
             aria-label="Open full player"
             size="sm"
-            onClick={() => setFullPlayerOpen(true)}
+            onClick={() => {
+              setQueueOpen(false);
+              setLyricsOpen(false);
+              setFullPlayerOpen(true);
+            }}
             icon={<Maximize2 className="h-4 w-4" />}
           />
         </div>

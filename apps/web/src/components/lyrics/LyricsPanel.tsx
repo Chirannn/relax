@@ -37,6 +37,12 @@ export function LyricsPanel({ fullScreen = false }: { fullScreen?: boolean }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (currentTrack && doc?.trackId !== currentTrack.id) {
+      void loadForTrack(currentTrack);
+    }
+  }, [currentTrack, doc?.trackId, loadForTrack]);
+
+  useEffect(() => {
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

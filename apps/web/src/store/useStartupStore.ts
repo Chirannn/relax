@@ -75,7 +75,10 @@ export const useStartupStore = create<StartupStore>((set, get) => ({
         await Promise.all([useAuthStore.getState().restoreSession(), splashTimer]);
 
         const authState = useAuthStore.getState();
-        if (authState.status !== 'authenticated' && !hasChosenGuestSession()) {
+        const hadAuthenticatedUser =
+          typeof localStorage !== 'undefined' &&
+          Boolean(localStorage.getItem('relax.lastAuthUserId.v1'));
+        if (authState.status !== 'authenticated' && (hadAuthenticatedUser || !hasChosenGuestSession())) {
           set({ state: 'AUTHENTICATION_REQUIRED', initialized: true, splashVisible: false });
           return;
         }
@@ -96,6 +99,9 @@ export const useStartupStore = create<StartupStore>((set, get) => ({
 
   enterAsGuest: async () => {
     markGuestSessionChosen();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('relax.lastAuthUserId.v1');
+    }
     const guestId = getOrCreateGuestId();
     useAppShellStore.getState().setActiveProfileId(guestId);
     await get().onAuthSuccess();

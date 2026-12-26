@@ -34,14 +34,35 @@ export interface AppShellStore {
   toggleFollowedArtist: (artistId: string) => void;
 }
 
-export const useAppShellStore = create<AppShellStore>((set) => ({
+const SEARCH_HISTORY_PREFIX = 'relax.searchHistory.v1.';
+
+function loadSearchHistory(profileId: string): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(`${SEARCH_HISTORY_PREFIX}${profileId}`);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSearchHistory(profileId: string, history: string[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(`${SEARCH_HISTORY_PREFIX}${profileId}`, JSON.stringify(history));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export const useAppShellStore = create<AppShellStore>((set, get) => ({
   sidebarCollapsed: false,
   mobileDrawerOpen: false,
   backendHealth: null,
   backendError: null,
   updateAvailable: false,
   activeProfileId: 'guest',
-  searchHistory: [],
+  searchHistory: loadSearchHistory('guest'),
   sourceFilter: 'all',
   libraryViewMode: 'grid',
   librarySort: 'recent',
@@ -53,17 +74,26 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
   setBackendHealth: (backendHealth, backendError) => set({ backendHealth, backendError }),
   setUpdateAvailable: (updateAvailable) => set({ updateAvailable }),
-  setActiveProfileId: (activeProfileId) => set({ activeProfileId }),
+  setActiveProfileId: (activeProfileId) =>
+    set({
+      activeProfileId,
+      searchHistory: loadSearchHistory(activeProfileId),
+    }),
 
   addSearchHistory: (query) => {
     const trimmed = query.trim();
     if (!trimmed) return;
-    set((state) => ({
-      searchHistory: [trimmed, ...state.searchHistory.filter((q) => q !== trimmed)].slice(0, 8),
-    }));
+    set((state) => {
+      const next = [trimmed, ...state.searchHistory.filter((q) => q !== trimmed)].slice(0, 8);
+      saveSearchHistory(state.activeProfileId, next);
+      return { searchHistory: next };
+    });
   },
 
-  clearSearchHistory: () => set({ searchHistory: [] }),
+  clearSearchHistory: () => {
+    saveSearchHistory(get().activeProfileId, []);
+    set({ searchHistory: [] });
+  },
   setSourceFilter: (sourceFilter) => set({ sourceFilter }),
   setLibraryViewMode: (libraryViewMode) => set({ libraryViewMode }),
   setLibrarySort: (librarySort) => set({ librarySort }),

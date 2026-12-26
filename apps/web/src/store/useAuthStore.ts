@@ -112,6 +112,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const user = await streamingApiClient.getMe();
       if (epoch !== sessionEpoch) return;
       useAppShellStore.getState().setActiveProfileId(user.userId);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
+      }
       set({ status: 'authenticated', user });
     } catch {
       if (epoch !== sessionEpoch) return;
@@ -154,6 +157,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
         platform: 'web',
       });
       const user = await streamingApiClient.getMe();
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
+      }
       useAppShellStore.getState().setActiveProfileId(user.userId);
       usePlayerShellStore.getState().restoreForProfile(user.userId);
       await useRecommendationStore.getState().loadForProfile(user.userId, true);
@@ -212,6 +218,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
       // Clear local session state even if network is offline
     } finally {
       streamingApiClient.setAccessToken(null);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('relax.lastAuthUserId.v1');
+      }
       const guestId = getOrCreateGuestId();
       useAppShellStore.getState().setActiveProfileId(guestId);
       usePlayerShellStore.getState().restoreForProfile(guestId);

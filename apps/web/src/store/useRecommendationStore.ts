@@ -26,6 +26,9 @@ const PROFILE_KEY = 'relax.recommendation.profile.v1';
 const AUTOPLAY_KEY = 'relax.recommendation.autoplay.v1';
 const PLAYED_TRACKS_KEY = 'relax.recommendation.playedTracks.v1';
 const PREFS_KEY = 'relax.preferences.v2';
+const CACHE_KEY = 'relax.recommendation.cache.v1';
+const LEGACY_MIGRATED_KEY = 'relax.legacyMigrated.v1';
+const RECOMMENDATION_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getProfileStorageSuffix(): string {
   if (typeof localStorage === 'undefined') return 'guest';
@@ -54,15 +57,23 @@ function loadMusicPrefs(profileId = getProfileStorageSuffix()): UserMusicPrefere
   if (typeof localStorage === 'undefined') return DEFAULT_MUSIC_PREFS;
   try {
     const scopedRaw = localStorage.getItem(`${PREFS_KEY}.${profileId}`);
-    const legacyRaw = scopedRaw ?? localStorage.getItem(PREFS_KEY);
-    if (!legacyRaw) return DEFAULT_MUSIC_PREFS;
-    const parsed = JSON.parse(legacyRaw) as Partial<UserMusicPreferences>;
-    const merged: UserMusicPreferences = { ...DEFAULT_MUSIC_PREFS, ...parsed };
-    // Existing user migration: mark onboarding complete if languages were already selected
-    if (!merged.onboardingCompleted && merged.preferredLanguages.length > 0 && !scopedRaw) {
-      merged.onboardingCompleted = true;
+    if (scopedRaw) {
+      return { ...DEFAULT_MUSIC_PREFS, ...(JSON.parse(scopedRaw) as Partial<UserMusicPreferences>) };
     }
-    return merged;
+    if (localStorage.getItem(LEGACY_MIGRATED_KEY) !== 'true') {
+      const legacyRaw = localStorage.getItem(PREFS_KEY);
+      if (legacyRaw) {
+        localStorage.setItem(LEGACY_MIGRATED_KEY, 'true');
+        const parsed = JSON.parse(legacyRaw) as Partial<UserMusicPreferences>;
+        const merged: UserMusicPreferences = { ...DEFAULT_MUSIC_PREFS, ...parsed };
+        if (!merged.onboardingCompleted && merged.preferredLanguages.length > 0) {
+          merged.onboardingCompleted = true;
+        }
+        localStorage.setItem(`${PREFS_KEY}.${profileId}`, JSON.stringify(merged));
+        return merged;
+      }
+    }
+    return DEFAULT_MUSIC_PREFS;
   } catch {
     return DEFAULT_MUSIC_PREFS;
   }
@@ -81,47 +92,82 @@ const behaviorAnalyzer = new BehaviorAnalyzer();
 const hybridRanker = new HybridRanker();
 const mixGenerator = new MixAndRadioGenerator();
 
-function loadPlayedTracks(): Track[] {
+function loadPlayedTracks(profileId = getProfileStorageSuffix()): Track[] {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(PLAYED_TRACKS_KEY);
+    const raw = localStorage.getItem(`${PLAYED_TRACKS_KEY}.${profileId}`);
     return raw ? (JSON.parse(raw) as Track[]) : [];
   } catch {
     return [];
   }
 }
 
-function savePlayedTracks(tracks: Track[]): void {
+function savePlayedTracks(tracks: Track[], profileId = getProfileStorageSuffix()): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(PLAYED_TRACKS_KEY, JSON.stringify(tracks.slice(0, 60)));
+    localStorage.setItem(`${PLAYED_TRACKS_KEY}.${profileId}`, JSON.stringify(tracks.slice(0, 60)));
   } catch {
     // ignore storage quota errors
   }
 }
 
-function loadProfile(): UserTasteProfile {
+function loadProfile(profileId = getProfileStorageSuffix()): UserTasteProfile {
   if (typeof localStorage === 'undefined') return createEmptyTasteProfile();
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    return raw ? { ...createEmptyTasteProfile(), ...(JSON.parse(raw) as Partial<UserTasteProfile>) } : createEmptyTasteProfile();
+    const raw = localStorage.getItem(`${PROFILE_KEY}.${profileId}`);
+    return raw
+      ? { ...createEmptyTasteProfile(), ...(JSON.parse(raw) as Partial<UserTasteProfile>) }
+      : createEmptyTasteProfile();
   } catch {
     return createEmptyTasteProfile();
   }
 }
 
-function saveProfile(profile: UserTasteProfile): void {
+function saveProfile(profile: UserTasteProfile, profileId = getProfileStorageSuffix()): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    localStorage.setItem(`${PROFILE_KEY}.${profileId}`, JSON.stringify(profile));
   } catch {
     // ignore storage quota errors
   }
 }
 
-function loadAutoplay(): boolean {
+function loadAutoplay(profileId = getProfileStorageSuffix()): boolean {
   if (typeof localStorage === 'undefined') return true;
-  return localStorage.getItem(AUTOPLAY_KEY) !== 'false';
+  return localStorage.getItem(`${AUTOPLAY_KEY}.${profileId}`) !== 'false';
+}
+
+function saveAutoplay(enabled: boolean, profileId = getProfileStorageSuffix()): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(`${AUTOPLAY_KEY}.${profileId}`, String(enabled));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadCachedRecommendations(profileId: string): Track[] | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${CACHE_KEY}.${profileId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { tracks: Track[]; cachedAt: number };
+    if (!Array.isArray(parsed.tracks) || Date.now() - parsed.cachedAt > RECOMMENDATION_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.tracks;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedRecommendations(profileId: string, tracks: Track[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(`${CACHE_KEY}.${profileId}`, JSON.stringify({ tracks, cachedAt: Date.now() }));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 interface RecommendationState {
@@ -164,6 +210,7 @@ interface RecommendationState {
 }
 
 const initialPrefs = loadMusicPrefs();
+let profileEpoch = 0;
 
 export const useRecommendationStore = create<RecommendationState>((set, get) => ({
   profile: loadProfile(),
@@ -183,9 +230,10 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   madeForYou: [],
 
   recordTrackPlay: (track) => {
+    const profileId = get().activeProfileId;
     const existing = get().playedTracks.filter((t) => t.id !== track.id);
     const updatedPlayed = [track, ...existing].slice(0, 60);
-    savePlayedTracks(updatedPlayed);
+    savePlayedTracks(updatedPlayed, profileId);
     set({ playedTracks: updatedPlayed });
     get().recordEvent({
       eventId: `ev-play-${track.id}-${Date.now()}`,
@@ -203,7 +251,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
 
   recordEvent: (event) => {
     const next = behaviorAnalyzer.applyEvent(get().profile, event);
-    saveProfile(next);
+    saveProfile(next, get().activeProfileId);
     set({ profile: next });
     // Sync to backend when online; ignore offline failures
     void streamingApiClient.postBehaviorEvent({
@@ -348,22 +396,20 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
 
   setPersonalizationEnabled: (enabled) => {
     const next = { ...get().profile, personalizationEnabled: enabled, updatedAt: Date.now() };
-    saveProfile(next);
+    saveProfile(next, get().activeProfileId);
     set({ profile: next });
     get().refreshRecommendations();
   },
 
   setExplorationMode: (mode) => {
     const next = { ...get().profile, explorationMode: mode, updatedAt: Date.now() };
-    saveProfile(next);
+    saveProfile(next, get().activeProfileId);
     set({ profile: next });
     get().refreshRecommendations();
   },
 
   setAutoplayEnabled: (enabled) => {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(AUTOPLAY_KEY, String(enabled));
-    }
+    saveAutoplay(enabled, get().activeProfileId);
     set({ autoplayEnabled: enabled });
   },
 
@@ -504,21 +550,31 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   },
 
   loadForProfile: async (profileId, isAuthenticated) => {
+    const epoch = ++profileEpoch;
     const localPrefs = loadMusicPrefs(profileId);
+    const scopedProfile = loadProfile(profileId);
+    const scopedPlayed = loadPlayedTracks(profileId);
+    const scopedAutoplay = loadAutoplay(profileId);
+    const scopedCached = loadCachedRecommendations(profileId) ?? [];
+
     set({
       activeProfileId: profileId,
+      profile: scopedProfile,
+      playedTracks: scopedPlayed,
+      autoplayEnabled: scopedAutoplay,
       preferredLanguages: localPrefs.preferredLanguages,
       favoriteArtists: localPrefs.favoriteArtists,
       preferredGenres: localPrefs.preferredGenres,
       strictLanguageFiltering: localPrefs.strictLanguageFiltering,
       onboardingCompleted: localPrefs.onboardingCompleted,
       onboardingCurrentStep: localPrefs.onboardingCurrentStep,
-      personalizedTracks: [],
+      personalizedTracks: scopedCached,
     });
 
     if (isAuthenticated) {
       try {
         const remote = await streamingApiClient.getMusicPreferences();
+        if (epoch !== profileEpoch) return;
         const merged: UserMusicPreferences = {
           preferredLanguages:
             remote.preferredLanguages.length > 0 ? remote.preferredLanguages : localPrefs.preferredLanguages,
@@ -543,12 +599,28 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
         // Offline or backend unavailable: preserve local preferences
       }
     }
-    get().refreshRecommendations();
+    if (epoch === profileEpoch) {
+      get().refreshRecommendations();
+    }
   },
 
   fetchPersonalizedForPreferences: async () => {
-    const { preferredLanguages, favoriteArtists, preferredGenres, strictLanguageFiltering, profile } = get();
+    const epoch = profileEpoch;
+    const {
+      activeProfileId,
+      preferredLanguages,
+      favoriteArtists,
+      preferredGenres,
+      strictLanguageFiltering,
+      profile,
+    } = get();
     if (preferredLanguages.length === 0 && favoriteArtists.length === 0 && preferredGenres.length === 0) {
+      return;
+    }
+    const cached = loadCachedRecommendations(activeProfileId);
+    if (cached && cached.length > 0 && get().personalizedTracks.length === 0) {
+      set({ personalizedTracks: cached });
+      get().refreshRecommendations();
       return;
     }
     set({ personalizedLoading: true });
@@ -569,6 +641,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       const responses = await Promise.allSettled(
         queries.slice(0, 4).map((q) => catalogService.search(q, controller.signal, 'online')),
       );
+      if (epoch !== profileEpoch) return;
 
       const collected: Track[] = [];
       const seen = new Set<string>();
@@ -589,10 +662,14 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
         profile.dislikedTrackIds,
         profile.blockedArtistNames,
       );
-      set({ personalizedTracks: filtered.slice(0, 18), personalizedLoading: false });
+      const sliced = filtered.slice(0, 18);
+      saveCachedRecommendations(activeProfileId, sliced);
+      set({ personalizedTracks: sliced, personalizedLoading: false });
       get().refreshRecommendations();
     } catch {
-      set({ personalizedLoading: false });
+      if (epoch === profileEpoch) {
+        set({ personalizedLoading: false });
+      }
     }
   },
 
@@ -604,7 +681,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       dislikedTrackIds: [...p.dislikedTrackIds, trackId],
       updatedAt: Date.now(),
     };
-    saveProfile(next);
+    saveProfile(next, get().activeProfileId);
     set({ profile: next });
     get().refreshRecommendations();
   },
@@ -617,15 +694,16 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       blockedArtistNames: [...p.blockedArtistNames, artistName],
       updatedAt: Date.now(),
     };
-    saveProfile(next);
+    saveProfile(next, get().activeProfileId);
     set({ profile: next });
     get().refreshRecommendations();
   },
 
   resetTasteProfile: () => {
+    const profileId = get().activeProfileId;
     const empty = createEmptyTasteProfile();
-    saveProfile(empty);
-    savePlayedTracks([]);
+    saveProfile(empty, profileId);
+    savePlayedTracks([], profileId);
     set({ profile: empty, playedTracks: [] });
     get().refreshRecommendations();
     void streamingApiClient.resetTasteProfile().catch(() => undefined);

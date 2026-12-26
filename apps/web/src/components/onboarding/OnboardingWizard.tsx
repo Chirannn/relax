@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, Disc3, Globe, Music2, Search, Sparkles } from 'lucide-react';
 import { Button, Input, Panel, Spinner, Toggle } from '@relax/ui';
+import { discoverArtistsForLanguages, type DiscoveredArtist } from '../../services/artistDiscovery';
 import { SUPPORTED_MUSIC_LANGUAGES } from '../../services/languageClassifier';
 import { useRecommendationStore } from '../../store/useRecommendationStore';
 import { useStartupStore } from '../../store/useStartupStore';
@@ -64,6 +65,43 @@ export function OnboardingWizard() {
   const [langQuery, setLangQuery] = useState('');
   const [artistQuery, setArtistQuery] = useState('');
   const [customArtist, setCustomArtist] = useState('');
+  const [artistLimit, setArtistLimit] = useState(14);
+  const [liveArtists, setLiveArtists] = useState<DiscoveredArtist[]>([]);
+  const [artistsLoading, setArtistsLoading] = useState(false);
+  const [artistsAreLive, setArtistsAreLive] = useState(false);
+
+  useEffect(() => {
+    if (onboardingCurrentStep !== 2) return;
+    const controller = new AbortController();
+    setArtistsLoading(true);
+    const timer = window.setTimeout(() => {
+      void discoverArtistsForLanguages(
+        preferredLanguages,
+        artistQuery,
+        controller.signal,
+        artistLimit,
+      )
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setLiveArtists(res.artists);
+            setArtistsAreLive(res.isLive);
+            setArtistsLoading(false);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setLiveArtists([]);
+            setArtistsAreLive(false);
+            setArtistsLoading(false);
+          }
+        });
+    }, 220);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [onboardingCurrentStep, preferredLanguages, artistQuery, artistLimit]);
 
   const filteredLanguages = useMemo(() => {
     const q = langQuery.trim().toLowerCase();
@@ -72,15 +110,25 @@ export function OnboardingWizard() {
       : [...SUPPORTED_MUSIC_LANGUAGES];
   }, [langQuery]);
 
-  const suggestedArtists = useMemo(() => {
+  const offlineFallbackArtists = useMemo(() => {
     const all = Array.from(
       new Set(
         preferredLanguages.flatMap((lang) => LANGUAGE_ARTIST_SUGGESTIONS[lang] ?? []),
       ),
     );
     const q = artistQuery.trim().toLowerCase();
-    return q ? all.filter((a) => a.toLowerCase().includes(q)) : all;
-  }, [preferredLanguages, artistQuery]);
+    const filtered = q ? all.filter((a) => a.toLowerCase().includes(q)) : all;
+    return filtered.slice(0, artistLimit).map(
+      (name): DiscoveredArtist => ({
+        id: `offline:${name.toLowerCase()}`,
+        name,
+        hasAvailableMusic: false,
+        source: 'offline_suggestion',
+      }),
+    );
+  }, [preferredLanguages, artistQuery, artistLimit]);
+
+  const displayedArtists = liveArtists.length > 0 ? liveArtists : offlineFallbackArtists;
 
   if (startupState === 'LOADING_PROFILE' || startupState === 'LOADING_PREFERENCES') {
     return (
@@ -232,7 +280,11 @@ export function OnboardingWizard() {
         {onboardingCurrentStep === 2 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-relax-text-secondary">
-              <span>Prioritized for {preferredLanguages.join(', ')}</span>
+              <span>
+                {artistsAreLive
+                  ? `Live catalogue artists for ${preferredLanguages.join(', ')}`
+                  : `Offline suggestions for ${preferredLanguages.join(', ')}`}
+              </span>
               <span className="font-mono text-white">{favoriteArtists.length} selected</span>
             </div>
 
@@ -241,32 +293,58 @@ export function OnboardingWizard() {
               <Input
                 value={artistQuery}
                 onChange={(e) => setArtistQuery(e.target.value)}
-                placeholder="Search suggested artists..."
+                placeholder="Search artists..."
                 aria-label="Search artists"
                 className="pl-9"
               />
             </div>
 
-            <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1">
-              {suggestedArtists.map((artist) => {
-                const selected = favoriteArtists.some((a) => a.toLowerCase() === artist.toLowerCase());
-                return (
-                  <button
-                    key={artist}
-                    type="button"
-                    onClick={() => toggleArtist(artist)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium border transition-colors ${
-                      selected
-                        ? 'bg-white text-black border-white'
-                        : 'bg-white/[0.03] text-relax-text-secondary border-white/[0.12] hover:text-white hover:border-white/30'
-                    }`}
-                  >
-                    {selected ? <Check className="h-3.5 w-3.5" /> : <span aria-hidden="true">+</span>}
-                    <span>{artist}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {artistsLoading && displayedArtists.length === 0 ? (
+              <div className="py-6 flex justify-center">
+                <Spinner size="sm" label="Discovering artists..." />
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1">
+                {displayedArtists.map((artist) => {
+                  const selected = favoriteArtists.some(
+                    (a) => a.toLowerCase() === artist.name.toLowerCase(),
+                  );
+                  return (
+                    <button
+                      key={artist.id}
+                      type="button"
+                      onClick={() => toggleArtist(artist.name)}
+                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+                        selected
+                          ? 'bg-white text-black border-white'
+                          : 'bg-white/[0.03] text-relax-text-secondary border-white/[0.12] hover:text-white hover:border-white/30'
+                      }`}
+                    >
+                      {artist.imageUrl && (
+                        <img
+                          src={artist.imageUrl}
+                          alt=""
+                          className="h-4 w-4 rounded-full object-cover"
+                        />
+                      )}
+                      {selected ? <Check className="h-3.5 w-3.5" /> : !artist.imageUrl && <span aria-hidden="true">+</span>}
+                      <span>{artist.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {displayedArtists.length >= artistLimit && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setArtistLimit((n) => n + 10)}
+              >
+                Load More Artists
+              </Button>
+            )}
 
             <form onSubmit={addCustomArtist} className="flex gap-2">
               <Input

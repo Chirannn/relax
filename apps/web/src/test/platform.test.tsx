@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from '../pages/SettingsPage';
 import { usePlatformStore } from '../store/usePlatformStore';
@@ -24,6 +24,7 @@ describe('RELAX Phase 18 Platform Integration', () => {
         <SettingsPage />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Platform & Native/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Developer & Diagnostics' }));
+    expect(screen.getByText(/Backend API/i)).toBeInTheDocument();
   });
 });

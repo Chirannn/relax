@@ -129,6 +129,13 @@ describe('3-Profile Complete Data Isolation, Stale Response Guard & Dynamic Arti
         artists: [
           { id: 'art-anirudh', name: 'Anirudh Ravichander', imageUrl: 'https://img.test/ani.jpg' },
           { id: 'art-arr', name: 'A. R. Rahman', imageUrl: 'https://img.test/arr.jpg' },
+          { id: 'lbl-sony', name: 'Sony Music South' },
+          { id: 'lbl-divo', name: 'Divo Music' },
+          { id: 'lbl-tseries', name: 'T-Series Tamil' },
+          { id: 'lbl-kbs', name: 'KBSMusicLabel' },
+          { id: 'lbl-think', name: 'Think Music India' },
+          { id: 'lbl-saregama', name: 'Saregama' },
+          { id: 'lbl-lahari', name: 'Lahari Music' },
         ],
         playlists: [],
         genres: [],

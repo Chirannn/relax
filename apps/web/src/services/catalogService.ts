@@ -17,6 +17,7 @@ import {
   scoreTrackRelevance,
   type SearchIntent,
 } from './searchEngine';
+import { classifyEntityName, isEligibleMusicArtist } from './artistClassifier';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 const apiClient = new RelaxApiClient(apiBaseUrl);
@@ -94,7 +95,11 @@ export const catalogService = {
 
     for (const t of rankedTracks) {
       if (t.album) albumsMap.set(t.album.id, t.album);
-      for (const a of t.artists) artistsMap.set(a.id, a);
+      for (const a of t.artists) {
+        if (isEligibleMusicArtist(classifyEntityName(a.name))) {
+          artistsMap.set(a.id, a);
+        }
+      }
       if (t.genre) genresSet.add(t.genre);
     }
 

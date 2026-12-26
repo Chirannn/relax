@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, Disc3, Globe, Music2, Search, Sparkles } from 'lucide-react';
 import { Button, Input, Panel, Spinner, Toggle } from '@relax/ui';
 import { discoverArtistsForLanguages, type DiscoveredArtist } from '../../services/artistDiscovery';
+import { formatEntityRoleLabel } from '../../services/artistClassifier';
 import { SUPPORTED_MUSIC_LANGUAGES } from '../../services/languageClassifier';
 import { useRecommendationStore } from '../../store/useRecommendationStore';
 import { useStartupStore } from '../../store/useStartupStore';
@@ -304,31 +305,56 @@ export function OnboardingWizard() {
                 <Spinner size="sm" label="Discovering artists..." />
               </div>
             ) : (
-              <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-64 overflow-y-auto pr-1">
                 {displayedArtists.map((artist) => {
                   const selected = favoriteArtists.some(
                     (a) => a.toLowerCase() === artist.name.toLowerCase(),
                   );
+                  const initials = artist.name
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((w) => w[0]?.toUpperCase() ?? '')
+                    .join('');
                   return (
                     <button
                       key={artist.id}
                       type="button"
                       onClick={() => toggleArtist(artist.name)}
-                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+                      aria-pressed={selected}
+                      className={`relative flex flex-col items-center text-center gap-2 rounded-2xl p-3 border transition-colors ${
                         selected
-                          ? 'bg-white text-black border-white'
-                          : 'bg-white/[0.03] text-relax-text-secondary border-white/[0.12] hover:text-white hover:border-white/30'
+                          ? 'bg-white/[0.12] text-white border-white'
+                          : 'bg-white/[0.03] text-relax-text-secondary border-white/[0.10] hover:text-white hover:border-white/30'
                       }`}
                     >
-                      {artist.imageUrl && (
+                      {selected && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-2 right-2 flex h-5 w-5 items-center justify-center rounded-full bg-white text-black"
+                        >
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                      {artist.imageUrl ? (
                         <img
                           src={artist.imageUrl}
-                          alt=""
-                          className="h-4 w-4 rounded-full object-cover"
+                          alt={artist.name}
+                          className="h-14 w-14 rounded-full object-cover border border-white/15"
                         />
+                      ) : (
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.08] border border-white/15 text-sm font-semibold text-white">
+                          {initials || <Music2 className="h-5 w-5" aria-hidden="true" />}
+                        </div>
                       )}
-                      {selected ? <Check className="h-3.5 w-3.5" /> : !artist.imageUrl && <span aria-hidden="true">+</span>}
-                      <span>{artist.name}</span>
+                      <div className="w-full min-w-0">
+                        <div className="truncate text-xs font-semibold text-white">
+                          {artist.name}
+                        </div>
+                        <div className="truncate text-[10px] text-relax-text-muted">
+                          {formatEntityRoleLabel(artist.entityType)}
+                        </div>
+                      </div>
                     </button>
                   );
                 })}

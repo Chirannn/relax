@@ -14,6 +14,7 @@ from app.integrations.music_providers.base import (
     ProviderHealthResult,
     StreamResolutionSchema,
 )
+from app.modules.music_metadata.artist_classifier import extract_youtube_artists
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 
@@ -118,6 +119,21 @@ def _is_official_music_channel(channel_title: str) -> bool:
     return any(hint in lower for hint in OFFICIAL_CHANNEL_HINTS)
 
 
+def _build_artist_summaries(
+    title: str,
+    channel_title: str,
+    description: str = "",
+) -> list[NormalizedArtistSummary]:
+    extracted = extract_youtube_artists(title, channel_title, description)
+    return [
+        NormalizedArtistSummary(
+            id=f"artist:{name.lower().replace(' ', '_')}",
+            name=name,
+        )
+        for name, _cls in extracted
+    ]
+
+
 class YouTubeProvider(BaseMusicProvider):
     id = "youtube"
     name = "YouTube"
@@ -182,7 +198,6 @@ class YouTubeProvider(BaseMusicProvider):
     ) -> NormalizedTrack:
         title = str(snippet.get("title") or "Untitled")
         channel_title = str(snippet.get("channelTitle") or "YouTube Channel")
-        channel_id = str(snippet.get("channelId") or "")
         thumbs = snippet.get("thumbnails") if isinstance(snippet.get("thumbnails"), dict) else {}
         high_thumb = thumbs.get("high") or thumbs.get("medium") or thumbs.get("default") or {}
         artwork_url = (
@@ -208,16 +223,12 @@ class YouTubeProvider(BaseMusicProvider):
             reason = f"Restricted in region {region_code}."
 
         published_at = str(snippet.get("publishedAt") or "")[:10] or None
+        description = str(snippet.get("description") or "")
 
         return NormalizedTrack(
             id=f"youtube:{video_id}",
             title=title,
-            artists=[
-                NormalizedArtistSummary(
-                    id=f"youtube:channel:{channel_id}",
-                    name=channel_title,
-                )
-            ],
+            artists=_build_artist_summaries(title, channel_title, description),
             album=None,
             durationMs=duration_ms,
             genre=classify_youtube_version(title),
@@ -356,16 +367,6 @@ class YouTubeProvider(BaseMusicProvider):
                 title = str(runs[0].get("text") if runs else vr.get("title", {}).get("simpleText") or "Untitled")
                 owner_runs = (vr.get("ownerText") or {}).get("runs") or []
                 channel_name = str(owner_runs[0].get("text") if owner_runs else "YouTube")
-                channel_id = (
-                    str(
-                        ((owner_runs[0].get("navigationEndpoint") or {}).get("browseEndpoint") or {}).get(
-                            "browseId"
-                        )
-                        or channel_name
-                    )
-                    if owner_runs
-                    else "youtube"
-                )
                 thumbs = (vr.get("thumbnail") or {}).get("thumbnails") or []
                 artwork_url = (
                     str(thumbs[-1].get("url"))
@@ -379,12 +380,7 @@ class YouTubeProvider(BaseMusicProvider):
                     NormalizedTrack(
                         id=f"youtube:{vid}",
                         title=title,
-                        artists=[
-                            NormalizedArtistSummary(
-                                id=f"youtube:channel:{channel_id}",
-                                name=channel_name,
-                            )
-                        ],
+                        artists=_build_artist_summaries(title, channel_name),
                         album=None,
                         durationMs=duration_ms,
                         genre=classify_youtube_version(title),
@@ -458,7 +454,7 @@ class YouTubeProvider(BaseMusicProvider):
             track = NormalizedTrack(
                 id=f"youtube:{video_id}",
                 title=title,
-                artists=[NormalizedArtistSummary(id=f"youtube:channel:{author}", name=author)],
+                artists=_build_artist_summaries(title, author),
                 durationMs=0,
                 genre=classify_youtube_version(title),
                 providerId=self.id,

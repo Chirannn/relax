@@ -70,7 +70,7 @@ describe('RELAX Main Application Interface', () => {
 
     expect(screen.getAllByText('RELAX').length).toBeGreaterThan(0);
     expect(screen.getByTestId('persistent-player')).toBeInTheDocument();
-    expect(screen.getByText('Quick Access')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('API: OK')).toBeInTheDocument();

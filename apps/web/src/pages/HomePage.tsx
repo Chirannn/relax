@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Compass, EyeOff, FolderOpen, Heart, ListMusic, Radio, RefreshCw, Search } from 'lucide-react';
+import { EyeOff, Radio } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
@@ -17,7 +16,6 @@ function getGreeting(): string {
 }
 
 export function HomePage() {
-  const navigate = useNavigate();
   const { homeSections, homeLoading, homeError, activeRadioLabel, loadHomeDiscovery, startRadio, exitRadio, hideTrack } =
     useDiscoveryStore();
   const { tracks: localTracks, init: initLocal } = useLocalMusicStore();
@@ -40,13 +38,6 @@ export function HomePage() {
 
   const recentHistory = playbackController.history.getEntries().slice(0, 5);
 
-  const quickShortcuts = [
-    { label: 'Liked Songs', path: '/library/liked', icon: Heart },
-    { label: 'Local Music', path: '/library/local', icon: FolderOpen },
-    { label: 'Playlists', path: '/library/playlists', icon: ListMusic },
-    { label: 'Explore Music', path: '/explore', icon: Compass },
-  ] as const;
-
   return (
     <Container>
       <Stack gap="lg">
@@ -59,49 +50,14 @@ export function HomePage() {
               {getGreeting()}
             </h1>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {activeRadioLabel && (
+          {activeRadioLabel && (
+            <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" leftIcon={<Radio className="h-3.5 w-3.5" />} onClick={exitRadio}>
                 {activeRadioLabel} (Exit)
               </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-              onClick={() => void loadHomeDiscovery(true)}
-            >
-              Refresh
-            </Button>
-            <Button variant="outline" size="sm" leftIcon={<Search className="h-3.5 w-3.5" />} onClick={() => navigate('/search')}>
-              Search
-            </Button>
-            <Button variant="primary" size="sm" leftIcon={<FolderOpen className="h-3.5 w-3.5" />} onClick={() => navigate('/library/local')}>
-              Local Music
-            </Button>
-          </div>
+            </div>
+          )}
         </header>
-
-        <Section title="Quick Access">
-          <Grid cols={4} gap="md">
-            {quickShortcuts.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.path}
-                  type="button"
-                  onClick={() => navigate(item.path)}
-                  className="flex items-center gap-3 p-4 bg-relax-bg-secondary border border-relax-border hover:bg-relax-surface hover:border-relax-border-secondary transition-colors text-left relax-focus-ring"
-                >
-                  <div className="h-10 w-10 bg-relax-surface border border-relax-border flex items-center justify-center shrink-0">
-                    <Icon className="h-4 w-4 text-relax-text" aria-hidden="true" />
-                  </div>
-                  <span className="text-sm font-medium text-relax-text truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </Grid>
-        </Section>
 
         {recentHistory.length > 0 && (
           <Section title="Recently Played" subtitle="Tracks from your current session">

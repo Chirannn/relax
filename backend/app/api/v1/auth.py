@@ -132,7 +132,7 @@ def login_with_google_token(
         )
 
     client_ip = request.client.host if request.client else "unknown"
-    if not auth_rate_limiter.allow(f"google:{client_ip}", max_requests=20, window_seconds=300):
+    if not auth_rate_limiter.check_and_record(f"google:{client_ip}"):
         raise HTTPException(status_code=429, detail="Too many authentication attempts. Try again later.")
 
     try:

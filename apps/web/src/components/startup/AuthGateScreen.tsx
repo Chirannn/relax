@@ -109,7 +109,9 @@ export function AuthGateScreen() {
 
           <div className="space-y-2.5">
             {googleConfigured ? (
-              <div ref={googleBtnRef} className="flex justify-center" />
+              <div className="flex justify-center">
+                <div ref={googleBtnRef} className="overflow-hidden rounded-full" />
+              </div>
             ) : (
               <Button
                 type="button"

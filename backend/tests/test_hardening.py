@@ -51,3 +51,18 @@ def test_google_token_endpoint_requires_configured_client_id() -> None:
         json={"idToken": "x" * 32},
     )
     assert resp.status_code in (401, 503)
+
+
+def test_google_token_endpoint_rejects_invalid_token_without_500(monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+    get_settings.cache_clear()
+    try:
+        resp = client.post(
+            "/api/v1/auth/google/token",
+            json={"idToken": "x" * 32},
+        )
+        assert resp.status_code == 401
+    finally:
+        get_settings.cache_clear()

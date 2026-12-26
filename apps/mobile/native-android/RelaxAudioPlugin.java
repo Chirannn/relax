@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import androidx.core.content.ContextCompat;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
@@ -15,7 +16,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.common.util.concurrent.ListenableFuture;
-import com.google.common.util.concurrent.MoreExecutors;
 
 @CapacitorPlugin(name = "RelaxAudio")
 public class RelaxAudioPlugin extends Plugin {
@@ -51,7 +51,7 @@ public class RelaxAudioPlugin extends Plugin {
             } catch (Exception ignored) {
                 // Controller initialization failure handled when methods check controller == null
             }
-        }, MoreExecutors.directExecutor());
+        }, ContextCompat.getMainExecutor(getContext()));
     }
 
     @PluginMethod

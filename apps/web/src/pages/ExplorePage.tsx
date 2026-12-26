@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, Radio } from 'lucide-react';
-import { Badge, Button, Container, Panel, Section, Select, Spinner, Stack, TrackRow } from '@relax/ui';
+import { Badge, Button, Container, Panel, Section, Select, Spinner, Stack } from '@relax/ui';
+import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
-import { usePlayerShellStore } from '../store/usePlayerShellStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
 
 export function ExplorePage() {
@@ -16,7 +16,6 @@ export function ExplorePage() {
     loadCategory,
     startRadio,
   } = useDiscoveryStore();
-  const { currentTrack, isPlaying, selectTrack, togglePlayPause } = usePlayerShellStore();
   const {
     status: spotifyStatus,
     market: spotifyMarket,
@@ -141,22 +140,7 @@ export function ExplorePage() {
                 <span className="text-sm text-relax-text-secondary">Loading {selectedLabel}...</span>
               </Panel>
             ) : categorySection && categorySection.tracks.length > 0 ? (
-              <div className="divide-y divide-relax-border border border-relax-border">
-                {categorySection.tracks.map((track, idx) => {
-                  const isCurrent = currentTrack?.id === track.id;
-                  return (
-                    <TrackRow
-                      key={track.id}
-                      track={track}
-                      index={idx}
-                      isActive={isCurrent}
-                      isPlaying={isCurrent && isPlaying}
-                      onPlay={selectTrack}
-                      onPause={togglePlayPause}
-                    />
-                  );
-                })}
-              </div>
+              <ScatteredTrackGrid tracks={categorySection.tracks} />
             ) : (
               <Panel className="text-sm text-relax-text-secondary">
                 No tracks returned for {selectedLabel} from connected providers.
@@ -171,22 +155,7 @@ export function ExplorePage() {
           action={<Badge variant="outline">{trendingSection?.source ?? 'spotify+youtube'}</Badge>}
         >
           {trendingSection && trendingSection.tracks.length > 0 ? (
-            <div className="divide-y divide-relax-border border border-relax-border">
-              {trendingSection.tracks.map((track, idx) => {
-                const isCurrent = currentTrack?.id === track.id;
-                return (
-                  <TrackRow
-                    key={track.id}
-                    track={track}
-                    index={idx}
-                    isActive={isCurrent}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                  />
-                );
-              })}
-            </div>
+            <ScatteredTrackGrid tracks={trendingSection.tracks} />
           ) : (
             <Panel className="text-sm text-relax-text-secondary">
               Trending chart unavailable until Spotify or YouTube API credentials are configured.

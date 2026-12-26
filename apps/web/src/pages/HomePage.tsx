@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Compass, EyeOff, FolderOpen, Heart, ListMusic, Radio, RefreshCw, Search } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
-import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack, TrackCard, TrackRow } from '@relax/ui';
+import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
+import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { playbackController, usePlayerShellStore } from '../store/usePlayerShellStore';
@@ -20,7 +21,7 @@ export function HomePage() {
   const { homeSections, homeLoading, homeError, activeRadioLabel, loadHomeDiscovery, startRadio, exitRadio, hideTrack } =
     useDiscoveryStore();
   const { tracks: localTracks, init: initLocal } = useLocalMusicStore();
-  const { currentTrack, isPlaying, selectTrack, togglePlayPause, playCollection } = usePlayerShellStore();
+  const { playCollection } = usePlayerShellStore();
   const {
     dailyMixes,
     madeForYou,
@@ -104,22 +105,7 @@ export function HomePage() {
 
         {recentHistory.length > 0 && (
           <Section title="Recently Played" subtitle="Tracks from your current session">
-            <div className="divide-y divide-relax-border border border-relax-border">
-              {recentHistory.map((entry, idx) => {
-                const isCurrent = currentTrack?.id === entry.track.id;
-                return (
-                  <TrackRow
-                    key={entry.historyId}
-                    track={entry.track}
-                    index={idx}
-                    isActive={isCurrent}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                  />
-                );
-              })}
-            </div>
+            <ScatteredTrackGrid tracks={recentHistory.map((entry) => entry.track)} />
           </Section>
         )}
 
@@ -138,21 +124,7 @@ export function HomePage() {
               </Button>
             }
           >
-            <Grid cols={4} gap="md">
-              {localTracks.slice(0, 4).map((rec) => {
-                const shared = toSharedTrack(rec);
-                const isCurrent = currentTrack?.id === shared.id;
-                return (
-                  <TrackCard
-                    key={shared.id}
-                    track={shared}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                  />
-                );
-              })}
-            </Grid>
+            <ScatteredTrackGrid tracks={localTracks.slice(0, 6).map((rec) => toSharedTrack(rec))} />
           </Section>
         )}
 
@@ -183,30 +155,17 @@ export function HomePage() {
                   {sec.error ?? 'No tracks currently available in this feed.'}
                 </Panel>
               ) : (
-                <div className="divide-y divide-relax-border border border-relax-border">
-                  {sec.tracks.slice(0, 6).map((track, idx) => {
-                    const isCurrent = currentTrack?.id === track.id;
-                    return (
-                      <TrackRow
-                        key={track.id}
-                        track={track}
-                        index={idx}
-                        isActive={isCurrent}
-                        isPlaying={isCurrent && isPlaying}
-                        onPlay={selectTrack}
-                        onPause={togglePlayPause}
-                        actions={
-                          <IconButton
-                            aria-label={`Hide ${track.title}`}
-                            size="sm"
-                            onClick={() => void hideTrack(track.id)}
-                            icon={<EyeOff className="h-3.5 w-3.5" />}
-                          />
-                        }
-                      />
-                    );
-                  })}
-                </div>
+                <ScatteredTrackGrid
+                  tracks={sec.tracks.slice(0, 6)}
+                  renderAction={(track) => (
+                    <IconButton
+                      aria-label={`Hide ${track.title}`}
+                      size="sm"
+                      onClick={() => void hideTrack(track.id)}
+                      icon={<EyeOff className="h-3.5 w-3.5" />}
+                    />
+                  )}
+                />
               )}
             </Section>
           ))
@@ -251,35 +210,17 @@ export function HomePage() {
             subtitle="Hybrid recommendations ranked from your taste profile"
             action={<Badge variant="outline">Personalized</Badge>}
           >
-            <div className="divide-y divide-relax-border border border-relax-border">
-              {madeForYou.slice(0, 6).map((item, idx) => {
-                const isCurrent = currentTrack?.id === item.track.id;
-                return (
-                  <TrackRow
-                    key={item.track.id}
-                    track={item.track}
-                    index={idx}
-                    isActive={isCurrent}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                    actions={
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="hidden sm:inline-flex">
-                          {item.explanation}
-                        </Badge>
-                        <IconButton
-                          aria-label={`Not interested in ${item.track.title}`}
-                          size="sm"
-                          onClick={() => hideRecommendedTrack(item.track.id)}
-                          icon={<EyeOff className="h-3.5 w-3.5" />}
-                        />
-                      </div>
-                    }
-                  />
-                );
-              })}
-            </div>
+            <ScatteredTrackGrid
+              tracks={madeForYou.slice(0, 6).map((item) => item.track)}
+              renderAction={(track) => (
+                <IconButton
+                  aria-label={`Not interested in ${track.title}`}
+                  size="sm"
+                  onClick={() => hideRecommendedTrack(track.id)}
+                  icon={<EyeOff className="h-3.5 w-3.5" />}
+                />
+              )}
+            />
           </Section>
         )}
 
@@ -289,22 +230,7 @@ export function HomePage() {
             subtitle="Unfamiliar tracks tailored to your preferred genres and artists"
             action={<Badge variant="outline">Weekly Discovery</Badge>}
           >
-            <div className="divide-y divide-relax-border border border-relax-border">
-              {weeklyDiscovery.slice(0, 5).map((item, idx) => {
-                const isCurrent = currentTrack?.id === item.track.id;
-                return (
-                  <TrackRow
-                    key={item.track.id}
-                    track={item.track}
-                    index={idx}
-                    isActive={isCurrent}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                  />
-                );
-              })}
-            </div>
+            <ScatteredTrackGrid tracks={weeklyDiscovery.slice(0, 5).map((item) => item.track)} />
           </Section>
         )}
       </Stack>

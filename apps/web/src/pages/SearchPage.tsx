@@ -19,6 +19,7 @@ import {
   TrackRow,
 } from '@relax/ui';
 import { TrackActionsMenu } from '../components/library/TrackActionsMenu';
+import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { catalogService } from '../services/catalogService';
 import { buildAutocompleteSuggestions } from '../services/searchEngine';
 import { useAppShellStore } from '../store/useAppShellStore';
@@ -285,42 +286,19 @@ export function SearchPage() {
 
         {(activeCategory === 'all' || activeCategory === 'songs') && localTracks.length > 0 && (
           <Section title="Local Songs" action={<Badge variant="outline">Local ({localTracks.length})</Badge>}>
-            <div className="divide-y divide-relax-border border border-relax-border">
-              {localTracks.map((track, idx) => {
-                const isCurrent = currentTrack?.id === track.id;
-                return (
-                  <TrackRow
-                    key={track.id}
-                    track={track}
-                    index={idx}
-                    isActive={isCurrent}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                    actions={<TrackActionsMenu track={track} />}
-                  />
-                );
-              })}
-            </div>
+            <ScatteredTrackGrid
+              tracks={localTracks}
+              renderAction={(track) => <TrackActionsMenu track={track} />}
+            />
           </Section>
         )}
 
         {(activeCategory === 'all' || activeCategory === 'songs') && onlineTracks.length > 0 && (
           <Section title="Online Streaming" action={<Badge variant="outline">Stream ({onlineTracks.length})</Badge>}>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {onlineTracks.map((track) => {
-                const isCurrent = currentTrack?.id === track.id;
-                return (
-                  <TrackCard
-                    key={track.id}
-                    track={track}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                  />
-                );
-              })}
-            </div>
+            <ScatteredTrackGrid
+              tracks={onlineTracks}
+              renderAction={(track) => <TrackActionsMenu track={track} />}
+            />
           </Section>
         )}
       </Stack>

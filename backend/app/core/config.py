@@ -5,6 +5,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _default_database_url() -> str:
+    raw = (
+        os.environ.get("DATABASE_URL")
+        or os.environ.get("POSTGRES_URL")
+        or os.environ.get("POSTGRES_PRISMA_URL")
+        or ""
+    ).strip()
+    if raw:
+        if raw.startswith("postgres://"):
+            return "postgresql+psycopg://" + raw[len("postgres://") :]
+        if raw.startswith("postgresql://"):
+            return "postgresql+psycopg://" + raw[len("postgresql://") :]
+        return raw
     if os.environ.get("VERCEL"):
         return "sqlite:////tmp/relax_dev.db"
     return "sqlite:///./relax_dev.db"
@@ -17,7 +29,7 @@ class Settings(BaseSettings):
     debug: bool = True
     secret_key: str = "dev-only-secret-key-change-in-production"
     api_v1_prefix: str = "/api/v1"
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://relax-ten-orcin.vercel.app,https://localhost,capacitor://localhost"
 
     # PostgreSQL in production/Docker; SQLite fallback for local dev without Postgres
     database_url: str = _default_database_url()

@@ -37,7 +37,11 @@ export function AuthGateScreen() {
         client_id: googleClientId,
         callback: (res) => {
           if (res.credential) {
-            void loginWithGoogle(res.credential, true).then(() => onAuthSuccess());
+            void loginWithGoogle(res.credential, true)
+              .then(() => onAuthSuccess())
+              .catch(() => {
+                // error state is surfaced by useAuthStore
+              });
           }
         },
       });

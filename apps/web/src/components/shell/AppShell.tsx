@@ -35,6 +35,7 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { useAppShellStore } from '../../store/useAppShellStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { hasChosenGuestSession } from '../../store/useStartupStore';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FullPlayerModal } from './FullPlayerModal';
@@ -354,17 +355,35 @@ export function AppShell() {
             </button>
             <button
               type="button"
-              onClick={() => navigate(authStatus === 'authenticated' ? '/settings' : '/auth')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all relax-focus-ring ${
+              onClick={() =>
+                navigate(
+                  authStatus === 'authenticated' || hasChosenGuestSession() ? '/settings' : '/auth',
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all relax-focus-ring border border-white/[0.14] bg-white/[0.06] text-white hover:bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+              aria-label={
                 authStatus === 'authenticated'
-                  ? 'border border-white/[0.14] bg-white/[0.06] text-white hover:bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                  : 'bg-gradient-to-b from-white to-[#e4e4e4] text-black border border-white shadow-[0_2px_12px_rgba(255,255,255,0.14)] hover:from-[#f3f3f3] hover:to-[#d8d8d8]'
-              }`}
-              aria-label={authStatus === 'authenticated' ? 'Account settings' : 'Sign In'}
+                  ? 'Account settings'
+                  : hasChosenGuestSession()
+                    ? 'Guest account'
+                    : 'Sign In'
+              }
             >
-              <User className="h-3.5 w-3.5" />
+              {authStatus === 'authenticated' && authUser?.artworkUrl ? (
+                <img
+                  src={authUser.artworkUrl}
+                  alt=""
+                  className="h-4 w-4 rounded-full object-cover"
+                />
+              ) : (
+                <User className="h-3.5 w-3.5" />
+              )}
               <span>
-                {authStatus === 'authenticated' && authUser ? authUser.displayName : 'Sign In'}
+                {authStatus === 'authenticated' && authUser
+                  ? authUser.displayName
+                  : hasChosenGuestSession()
+                    ? 'Guest'
+                    : 'Sign In'}
               </span>
             </button>
             <IconButton

@@ -5,6 +5,7 @@ import { useAppShellStore } from '../store/useAppShellStore';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { useRecommendationStore } from '../store/useRecommendationStore';
+import { SUPPORTED_MUSIC_LANGUAGES } from '../services/languageClassifier';
 import { useStreamingStore } from '../store/useStreamingStore';
 import {
   AccountSettingsSection,
@@ -16,6 +17,7 @@ import { useSpotifyStore } from '../store/useSpotifyStore';
 
 const SETTINGS_SECTIONS = [
   { id: 'account', label: 'Account', phase: 'Phase 10', summary: 'User registration, authentication, profile, and connected accounts.' },
+  { id: 'music-prefs', label: 'Music Preferences', phase: 'Personalization', summary: 'Preferred languages, primary language, favorite artists, genres, and strict filtering.' },
   { id: 'discovery', label: 'Discovery', phase: 'Phase 07', summary: 'Discovery preferences, hidden items, and feedback reset.' },
   { id: 'online', label: 'Online Music', phase: 'Phase 06', summary: 'Authorized streaming providers, quality, data saver, and catalog cache.' },
   { id: 'local', label: 'Local Music', phase: 'Phase 05', summary: 'Manage local scanning preferences and indexed storage.' },
@@ -32,6 +34,7 @@ const SETTINGS_SECTIONS = [
 export function SettingsPage() {
   const [activeSection, setActiveSection] = useState<string>('about');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmResetPrefsOpen, setConfirmResetPrefsOpen] = useState(false);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
 
   const { backendHealth, backendError } = useAppShellStore();
@@ -40,6 +43,15 @@ export function SettingsPage() {
   const {
     profile: tasteProfile,
     autoplayEnabled,
+    preferredLanguages,
+    favoriteArtists,
+    preferredGenres,
+    strictLanguageFiltering,
+    setPreferredLanguages,
+    setFavoriteArtists,
+    setStrictLanguageFiltering,
+    fetchPersonalizedForPreferences,
+    resetMusicPreferences,
     setPersonalizationEnabled,
     setExplorationMode,
     setAutoplayEnabled,
@@ -110,6 +122,104 @@ export function SettingsPage() {
                 <p className="text-sm text-relax-text-secondary">{sec.summary}</p>
 
                 {sec.id === 'account' && <AccountSettingsSection />}
+
+                {sec.id === 'music-prefs' && (
+                  <>
+                    <Divider />
+                    <div className="space-y-4 text-sm">
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-relax-text-muted">
+                          Preferred Languages (First = Primary)
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {SUPPORTED_MUSIC_LANGUAGES.map((lang) => {
+                            const idx = preferredLanguages.indexOf(lang);
+                            const selected = idx !== -1;
+                            return (
+                              <button
+                                key={lang}
+                                type="button"
+                                onClick={() => {
+                                  const next = selected
+                                    ? preferredLanguages.filter((l) => l !== lang)
+                                    : [...preferredLanguages, lang];
+                                  setPreferredLanguages(next);
+                                  void fetchPersonalizedForPreferences();
+                                }}
+                                className={`rounded-full px-3 py-1 text-xs border transition-colors ${
+                                  selected
+                                    ? 'bg-white text-black border-white font-medium'
+                                    : 'bg-white/[0.03] text-relax-text-secondary border-white/[0.12] hover:text-white'
+                                }`}
+                              >
+                                {lang}{idx === 0 ? ' (Primary)' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <Toggle
+                        checked={strictLanguageFiltering}
+                        onChange={(strict) => {
+                          setStrictLanguageFiltering(strict);
+                          void fetchPersonalizedForPreferences();
+                        }}
+                        label="Strict language filtering"
+                      />
+
+                      <div className="space-y-1">
+                        <p className="text-xs text-relax-text-muted">
+                          Favorite Artists: {favoriteArtists.length > 0 ? favoriteArtists.join(', ') : 'None selected'}
+                        </p>
+                        {favoriteArtists.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {favoriteArtists.map((artist) => (
+                              <button
+                                key={artist}
+                                type="button"
+                                onClick={() => {
+                                  setFavoriteArtists(favoriteArtists.filter((a) => a !== artist));
+                                  void fetchPersonalizedForPreferences();
+                                }}
+                                className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 text-xs text-white"
+                              >
+                                {artist} ×
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <p className="text-xs text-relax-text-muted pt-1">
+                          Favorite Genres: {preferredGenres.length > 0 ? preferredGenres.join(', ') : 'None selected'}
+                        </p>
+                      </div>
+
+                      <div className="pt-2">
+                        {!confirmResetPrefsOpen ? (
+                          <Button variant="outline" size="sm" onClick={() => setConfirmResetPrefsOpen(true)}>
+                            Reset Music Preferences
+                          </Button>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                resetMusicPreferences();
+                                setConfirmResetPrefsOpen(false);
+                              }}
+                            >
+                              Confirm Reset
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => setConfirmResetPrefsOpen(false)}>
+                              Cancel
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 {sec.id === 'privacy' && <PrivacySettingsSection />}
 

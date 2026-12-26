@@ -37,6 +37,16 @@ class UserProfileModel(Base):
     preferred_language: Mapped[str | None] = mapped_column(String(64), nullable=True)
     preferred_region: Mapped[str | None] = mapped_column(String(64), nullable=True)
     visibility: Mapped[str] = mapped_column(String(16), default="private", nullable=False)
+    profile_type: Mapped[str] = mapped_column(String(32), default="user", nullable=False)
+    onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    onboarding_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    onboarding_current_step: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    preferred_languages_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    favorite_artist_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    preferred_genres_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    strict_language_filtering: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    preferences_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class UserSessionModel(Base):

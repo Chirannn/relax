@@ -443,6 +443,47 @@ export class RelaxApiClient {
     });
   }
 
+  async getMusicPreferences(): Promise<{
+    onboardingCompleted: boolean;
+    onboardingVersion: number;
+    onboardingCurrentStep: number;
+    onboardingCompletedAt: string | null;
+    preferredLanguages: string[];
+    primaryLanguage: string | null;
+    favoriteArtists: string[];
+    preferredGenres: string[];
+    strictLanguageFiltering: boolean;
+    preferencesUpdatedAt: string | null;
+  }> {
+    return this.requestJson('/users/me/music-preferences');
+  }
+
+  async updateMusicPreferences(payload: {
+    onboardingCompleted?: boolean;
+    onboardingVersion?: number;
+    onboardingCurrentStep?: number;
+    preferredLanguages?: string[];
+    favoriteArtists?: string[];
+    preferredGenres?: string[];
+    strictLanguageFiltering?: boolean;
+  }): Promise<{
+    onboardingCompleted: boolean;
+    onboardingVersion: number;
+    onboardingCurrentStep: number;
+    onboardingCompletedAt: string | null;
+    preferredLanguages: string[];
+    primaryLanguage: string | null;
+    favoriteArtists: string[];
+    preferredGenres: string[];
+    strictLanguageFiltering: boolean;
+    preferencesUpdatedAt: string | null;
+  }> {
+    return this.requestJson('/users/me/music-preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async getPrivacy(): Promise<PrivacySettings> {
     return this.requestJson('/users/me/privacy');
   }

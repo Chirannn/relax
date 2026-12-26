@@ -3,7 +3,6 @@ import { EyeOff, Radio } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
-import { LanguageOnboardingCard } from '../components/onboarding/LanguageOnboardingCard';
 import { filterTracksByLanguage } from '../services/languageClassifier';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
@@ -82,8 +81,6 @@ export function HomePage() {
             </div>
           )}
         </header>
-
-        <LanguageOnboardingCard />
 
         {personalizedLoading && personalizedTracks.length === 0 && (
           <Panel className="flex items-center gap-3 py-6 justify-center">

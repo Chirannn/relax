@@ -27,12 +27,18 @@ const AUTOPLAY_KEY = 'relax.recommendation.autoplay.v1';
 const PLAYED_TRACKS_KEY = 'relax.recommendation.playedTracks.v1';
 const PREFS_KEY = 'relax.preferences.v2';
 
+function getProfileStorageSuffix(): string {
+  if (typeof localStorage === 'undefined') return 'guest';
+  return localStorage.getItem('relax.activeProfileId.v1') || 'guest';
+}
+
 interface UserMusicPreferences {
   preferredLanguages: string[];
   favoriteArtists: string[];
   preferredGenres: string[];
   strictLanguageFiltering: boolean;
   onboardingCompleted: boolean;
+  onboardingCurrentStep: 1 | 2 | 3;
 }
 
 const DEFAULT_MUSIC_PREFS: UserMusicPreferences = {
@@ -41,22 +47,31 @@ const DEFAULT_MUSIC_PREFS: UserMusicPreferences = {
   preferredGenres: [],
   strictLanguageFiltering: true,
   onboardingCompleted: false,
+  onboardingCurrentStep: 1,
 };
 
-function loadMusicPrefs(): UserMusicPreferences {
+function loadMusicPrefs(profileId = getProfileStorageSuffix()): UserMusicPreferences {
   if (typeof localStorage === 'undefined') return DEFAULT_MUSIC_PREFS;
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
-    return raw ? { ...DEFAULT_MUSIC_PREFS, ...(JSON.parse(raw) as Partial<UserMusicPreferences>) } : DEFAULT_MUSIC_PREFS;
+    const scopedRaw = localStorage.getItem(`${PREFS_KEY}.${profileId}`);
+    const legacyRaw = scopedRaw ?? localStorage.getItem(PREFS_KEY);
+    if (!legacyRaw) return DEFAULT_MUSIC_PREFS;
+    const parsed = JSON.parse(legacyRaw) as Partial<UserMusicPreferences>;
+    const merged: UserMusicPreferences = { ...DEFAULT_MUSIC_PREFS, ...parsed };
+    // Existing user migration: mark onboarding complete if languages were already selected
+    if (!merged.onboardingCompleted && merged.preferredLanguages.length > 0 && !scopedRaw) {
+      merged.onboardingCompleted = true;
+    }
+    return merged;
   } catch {
     return DEFAULT_MUSIC_PREFS;
   }
 }
 
-function saveMusicPrefs(prefs: UserMusicPreferences): void {
+function saveMusicPrefs(prefs: UserMusicPreferences, profileId = getProfileStorageSuffix()): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(`${PREFS_KEY}.${profileId}`, JSON.stringify(prefs));
   } catch {
     // ignore storage quota errors
   }
@@ -118,6 +133,8 @@ interface RecommendationState {
   preferredGenres: string[];
   strictLanguageFiltering: boolean;
   onboardingCompleted: boolean;
+  onboardingCurrentStep: 1 | 2 | 3;
+  activeProfileId: string;
   personalizedTracks: Track[];
   personalizedLoading: boolean;
   dailyMixes: DailyMixCollection[];
@@ -128,6 +145,7 @@ interface RecommendationState {
   recordTrackPlay: (track: Track) => void;
   refreshRecommendations: () => void;
   fetchPersonalizedForPreferences: () => Promise<void>;
+  loadForProfile: (profileId: string, isAuthenticated: boolean) => Promise<void>;
   getSimilarTracks: (seed: Track, limit?: number) => Track[];
   setPersonalizationEnabled: (enabled: boolean) => void;
   setExplorationMode: (mode: ExplorationMode) => void;
@@ -136,7 +154,9 @@ interface RecommendationState {
   setFavoriteArtists: (artists: string[]) => void;
   setPreferredGenres: (genres: string[]) => void;
   setStrictLanguageFiltering: (strict: boolean) => void;
+  setOnboardingStep: (step: 1 | 2 | 3) => void;
   completeOnboarding: () => void;
+  resetMusicPreferences: () => void;
   hideTrack: (trackId: string) => void;
   hideArtist: (artistName: string) => void;
   resetTasteProfile: () => void;
@@ -154,6 +174,8 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   preferredGenres: initialPrefs.preferredGenres,
   strictLanguageFiltering: initialPrefs.strictLanguageFiltering,
   onboardingCompleted: initialPrefs.onboardingCompleted,
+  onboardingCurrentStep: initialPrefs.onboardingCurrentStep,
+  activeProfileId: getProfileStorageSuffix(),
   personalizedTracks: [],
   personalizedLoading: false,
   dailyMixes: [],
@@ -346,69 +368,182 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   },
 
   setPreferredLanguages: (preferredLanguages) => {
+    const profileId = get().activeProfileId;
     const next: UserMusicPreferences = {
       preferredLanguages,
       favoriteArtists: get().favoriteArtists,
       preferredGenres: get().preferredGenres,
       strictLanguageFiltering: get().strictLanguageFiltering,
       onboardingCompleted: get().onboardingCompleted,
+      onboardingCurrentStep: get().onboardingCurrentStep,
     };
-    saveMusicPrefs(next);
+    saveMusicPrefs(next, profileId);
     set({ preferredLanguages });
     get().refreshRecommendations();
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({ preferredLanguages }).catch(() => undefined);
+    }
   },
 
   setFavoriteArtists: (favoriteArtists) => {
+    const profileId = get().activeProfileId;
     const next: UserMusicPreferences = {
       preferredLanguages: get().preferredLanguages,
       favoriteArtists,
       preferredGenres: get().preferredGenres,
       strictLanguageFiltering: get().strictLanguageFiltering,
       onboardingCompleted: get().onboardingCompleted,
+      onboardingCurrentStep: get().onboardingCurrentStep,
     };
-    saveMusicPrefs(next);
+    saveMusicPrefs(next, profileId);
     set({ favoriteArtists });
     get().refreshRecommendations();
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({ favoriteArtists }).catch(() => undefined);
+    }
   },
 
   setPreferredGenres: (preferredGenres) => {
+    const profileId = get().activeProfileId;
     const next: UserMusicPreferences = {
       preferredLanguages: get().preferredLanguages,
       favoriteArtists: get().favoriteArtists,
       preferredGenres,
       strictLanguageFiltering: get().strictLanguageFiltering,
       onboardingCompleted: get().onboardingCompleted,
+      onboardingCurrentStep: get().onboardingCurrentStep,
     };
-    saveMusicPrefs(next);
+    saveMusicPrefs(next, profileId);
     set({ preferredGenres });
     get().refreshRecommendations();
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({ preferredGenres }).catch(() => undefined);
+    }
   },
 
   setStrictLanguageFiltering: (strictLanguageFiltering) => {
+    const profileId = get().activeProfileId;
     const next: UserMusicPreferences = {
       preferredLanguages: get().preferredLanguages,
       favoriteArtists: get().favoriteArtists,
       preferredGenres: get().preferredGenres,
       strictLanguageFiltering,
       onboardingCompleted: get().onboardingCompleted,
+      onboardingCurrentStep: get().onboardingCurrentStep,
     };
-    saveMusicPrefs(next);
+    saveMusicPrefs(next, profileId);
     set({ strictLanguageFiltering });
     get().refreshRecommendations();
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({ strictLanguageFiltering }).catch(() => undefined);
+    }
+  },
+
+  setOnboardingStep: (onboardingCurrentStep) => {
+    const profileId = get().activeProfileId;
+    const next: UserMusicPreferences = {
+      preferredLanguages: get().preferredLanguages,
+      favoriteArtists: get().favoriteArtists,
+      preferredGenres: get().preferredGenres,
+      strictLanguageFiltering: get().strictLanguageFiltering,
+      onboardingCompleted: get().onboardingCompleted,
+      onboardingCurrentStep,
+    };
+    saveMusicPrefs(next, profileId);
+    set({ onboardingCurrentStep });
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({ onboardingCurrentStep }).catch(() => undefined);
+    }
   },
 
   completeOnboarding: () => {
+    const profileId = get().activeProfileId;
     const next: UserMusicPreferences = {
       preferredLanguages: get().preferredLanguages,
       favoriteArtists: get().favoriteArtists,
       preferredGenres: get().preferredGenres,
       strictLanguageFiltering: get().strictLanguageFiltering,
       onboardingCompleted: true,
+      onboardingCurrentStep: 3,
     };
-    saveMusicPrefs(next);
-    set({ onboardingCompleted: true });
+    saveMusicPrefs(next, profileId);
+    set({ onboardingCompleted: true, onboardingCurrentStep: 3 });
     get().refreshRecommendations();
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({
+        onboardingCompleted: true,
+        onboardingCurrentStep: 3,
+        preferredLanguages: next.preferredLanguages,
+        favoriteArtists: next.favoriteArtists,
+        preferredGenres: next.preferredGenres,
+        strictLanguageFiltering: next.strictLanguageFiltering,
+      }).catch(() => undefined);
+    }
     void get().fetchPersonalizedForPreferences();
+  },
+
+  resetMusicPreferences: () => {
+    const profileId = get().activeProfileId;
+    const reset: UserMusicPreferences = { ...DEFAULT_MUSIC_PREFS };
+    saveMusicPrefs(reset, profileId);
+    set({
+      ...reset,
+      personalizedTracks: [],
+    });
+    get().refreshRecommendations();
+    if (!profileId.startsWith('guest')) {
+      void streamingApiClient.updateMusicPreferences({
+        onboardingCompleted: false,
+        onboardingCurrentStep: 1,
+        preferredLanguages: [],
+        favoriteArtists: [],
+        preferredGenres: [],
+        strictLanguageFiltering: true,
+      }).catch(() => undefined);
+    }
+  },
+
+  loadForProfile: async (profileId, isAuthenticated) => {
+    const localPrefs = loadMusicPrefs(profileId);
+    set({
+      activeProfileId: profileId,
+      preferredLanguages: localPrefs.preferredLanguages,
+      favoriteArtists: localPrefs.favoriteArtists,
+      preferredGenres: localPrefs.preferredGenres,
+      strictLanguageFiltering: localPrefs.strictLanguageFiltering,
+      onboardingCompleted: localPrefs.onboardingCompleted,
+      onboardingCurrentStep: localPrefs.onboardingCurrentStep,
+      personalizedTracks: [],
+    });
+
+    if (isAuthenticated) {
+      try {
+        const remote = await streamingApiClient.getMusicPreferences();
+        const merged: UserMusicPreferences = {
+          preferredLanguages:
+            remote.preferredLanguages.length > 0 ? remote.preferredLanguages : localPrefs.preferredLanguages,
+          favoriteArtists:
+            remote.favoriteArtists.length > 0 ? remote.favoriteArtists : localPrefs.favoriteArtists,
+          preferredGenres:
+            remote.preferredGenres.length > 0 ? remote.preferredGenres : localPrefs.preferredGenres,
+          strictLanguageFiltering: remote.strictLanguageFiltering,
+          onboardingCompleted: remote.onboardingCompleted || localPrefs.onboardingCompleted,
+          onboardingCurrentStep: (remote.onboardingCurrentStep as 1 | 2 | 3) || localPrefs.onboardingCurrentStep,
+        };
+        saveMusicPrefs(merged, profileId);
+        set({
+          preferredLanguages: merged.preferredLanguages,
+          favoriteArtists: merged.favoriteArtists,
+          preferredGenres: merged.preferredGenres,
+          strictLanguageFiltering: merged.strictLanguageFiltering,
+          onboardingCompleted: merged.onboardingCompleted,
+          onboardingCurrentStep: merged.onboardingCurrentStep,
+        });
+      } catch {
+        // Offline or backend unavailable: preserve local preferences
+      }
+    }
+    get().refreshRecommendations();
   },
 
   fetchPersonalizedForPreferences: async () => {

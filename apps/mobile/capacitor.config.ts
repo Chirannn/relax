@@ -23,6 +23,12 @@ const config: CapacitorConfig = {
     backgroundColor: '#000000',
     contentInset: 'automatic',
   },
+  plugins: {
+    SplashScreen: {
+      backgroundColor: '#000000',
+      launchShowDuration: 0,
+    },
+  },
 };
 
 export default config;

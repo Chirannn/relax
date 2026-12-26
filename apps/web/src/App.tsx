@@ -1,8 +1,12 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import { Button, Container, Panel, Spinner } from '@relax/ui';
+import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { AppShell } from './components/shell/AppShell';
+import { AuthGateScreen } from './components/startup/AuthGateScreen';
+import { SplashScreen } from './components/startup/SplashScreen';
 import { HomePage } from './pages/HomePage';
+import { useStartupStore } from './store/useStartupStore';
 
 const ExplorePage = lazy(() =>
   import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage })),
@@ -68,6 +72,48 @@ function NotFoundPage() {
 }
 
 export function App() {
+  const { state: startupState, error: startupError, splashVisible, runStartup, retryStartup } =
+    useStartupStore();
+
+  useEffect(() => {
+    if (import.meta.env.MODE !== 'test') {
+      void runStartup();
+    }
+  }, [runStartup]);
+
+  if (splashVisible || startupState === 'INITIALIZING' || startupState === 'RESTORING_SESSION') {
+    return <SplashScreen />;
+  }
+
+  if (startupState === 'AUTHENTICATION_REQUIRED') {
+    return <AuthGateScreen />;
+  }
+
+  if (
+    startupState === 'LOADING_PROFILE' ||
+    startupState === 'LOADING_PREFERENCES' ||
+    startupState === 'ONBOARDING_REQUIRED' ||
+    startupState === 'PREPARING_HOME'
+  ) {
+    return <OnboardingWizard />;
+  }
+
+  if (startupState === 'RECOVERY_REQUIRED') {
+    return (
+      <div className="min-h-screen w-full bg-[#000000] text-white flex items-center justify-center px-4">
+        <Panel className="max-w-md w-full space-y-4 rounded-2xl border-white/[0.12]">
+          <h1 className="text-lg font-semibold">Startup Recovery</h1>
+          <p className="text-xs text-relax-text-secondary">
+            {startupError ?? 'Unable to complete startup initialization.'}
+          </p>
+          <Button variant="primary" size="sm" className="rounded-full" onClick={() => void retryStartup()}>
+            Retry
+          </Button>
+        </Panel>
+      </div>
+    );
+  }
+
   return (
     <Suspense fallback={<RouteLoadingFallback />}>
       <Routes>

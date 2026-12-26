@@ -9,6 +9,7 @@ import type {
 import { streamingApiClient } from './useStreamingStore';
 import { useAppShellStore } from './useAppShellStore';
 import { usePlayerShellStore } from './usePlayerShellStore';
+import { useRecommendationStore } from './useRecommendationStore';
 
 const GUEST_ID_KEY = 'relax.guestProfileId.v1';
 
@@ -155,6 +156,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const user = await streamingApiClient.getMe();
       useAppShellStore.getState().setActiveProfileId(user.userId);
       usePlayerShellStore.getState().restoreForProfile(user.userId);
+      await useRecommendationStore.getState().loadForProfile(user.userId, true);
+      await useRecommendationStore.getState().loadForProfile(user.userId, true);
       set({
         status: 'authenticated',
         user,
@@ -184,6 +187,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         Boolean(localStorage.getItem('relax.recommendation.profile.v1') || localStorage.getItem('relax.preferences.v2'));
       useAppShellStore.getState().setActiveProfileId(user.userId);
       usePlayerShellStore.getState().restoreForProfile(user.userId);
+      await useRecommendationStore.getState().loadForProfile(user.userId, true);
       set({
         status: 'authenticated',
         user,
@@ -211,6 +215,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const guestId = getOrCreateGuestId();
       useAppShellStore.getState().setActiveProfileId(guestId);
       usePlayerShellStore.getState().restoreForProfile(guestId);
+      void useRecommendationStore.getState().loadForProfile(guestId, false);
       set({
         status: 'guest',
         user: null,

@@ -1,3 +1,5 @@
+import json
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -67,6 +69,117 @@ class DeviceRenameIn(BaseModel):
 class DeleteAccountIn(BaseModel):
     password: str = Field(..., min_length=1, max_length=256)
     confirm: bool
+
+
+class MusicPreferencesOut(BaseModel):
+    onboardingCompleted: bool
+    onboardingVersion: int
+    onboardingCurrentStep: int
+    onboardingCompletedAt: str | None = None
+    preferredLanguages: list[str]
+    primaryLanguage: str | None = None
+    favoriteArtists: list[str]
+    preferredGenres: list[str]
+    strictLanguageFiltering: bool
+    preferencesUpdatedAt: str | None = None
+
+
+class MusicPreferencesIn(BaseModel):
+    onboardingCompleted: bool | None = None
+    onboardingVersion: int | None = Field(default=None, ge=1, le=20)
+    onboardingCurrentStep: int | None = Field(default=None, ge=1, le=3)
+    preferredLanguages: list[str] | None = None
+    favoriteArtists: list[str] | None = None
+    preferredGenres: list[str] | None = None
+    strictLanguageFiltering: bool | None = None
+
+
+def _safe_str_list(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(x).strip() for x in parsed if str(x).strip()]
+    except ValueError:
+        return []
+    return []
+
+
+@users_router.get("/me/music-preferences", response_model=MusicPreferencesOut)
+def get_music_preferences(current: CurrentSession, db: DBSession) -> MusicPreferencesOut:
+    user, _ = current
+    profile = db.get(UserProfileModel, user.id)
+    if not profile:
+        return MusicPreferencesOut(
+            onboardingCompleted=False,
+            onboardingVersion=1,
+            onboardingCurrentStep=1,
+            preferredLanguages=[],
+            primaryLanguage=None,
+            favoriteArtists=[],
+            preferredGenres=[],
+            strictLanguageFiltering=True,
+        )
+    langs = _safe_str_list(profile.preferred_languages_json)
+    if not langs and profile.preferred_language:
+        langs = [profile.preferred_language]
+    return MusicPreferencesOut(
+        onboardingCompleted=profile.onboarding_completed,
+        onboardingVersion=profile.onboarding_version,
+        onboardingCurrentStep=profile.onboarding_current_step,
+        onboardingCompletedAt=(
+            profile.onboarding_completed_at.isoformat() if profile.onboarding_completed_at else None
+        ),
+        preferredLanguages=langs,
+        primaryLanguage=langs[0] if langs else profile.preferred_language,
+        favoriteArtists=_safe_str_list(profile.favorite_artist_ids_json),
+        preferredGenres=_safe_str_list(profile.preferred_genres_json),
+        strictLanguageFiltering=profile.strict_language_filtering,
+        preferencesUpdatedAt=(
+            profile.preferences_updated_at.isoformat() if profile.preferences_updated_at else None
+        ),
+    )
+
+
+@users_router.put("/me/music-preferences", response_model=MusicPreferencesOut)
+def update_music_preferences(
+    body: MusicPreferencesIn, current: CurrentSession, db: DBSession
+) -> MusicPreferencesOut:
+    user, _ = current
+    profile = db.get(UserProfileModel, user.id)
+    if not profile:
+        profile = UserProfileModel(user_id=user.id, display_name="RELAX User")
+        db.add(profile)
+
+    now = datetime.now(UTC)
+    if body.preferredLanguages is not None:
+        clean_langs = [x.strip() for x in body.preferredLanguages if x.strip()][:20]
+        profile.preferred_languages_json = json.dumps(clean_langs)
+        profile.preferred_language = clean_langs[0] if clean_langs else None
+    if body.favoriteArtists is not None:
+        clean_artists = [x.strip() for x in body.favoriteArtists if x.strip()][:40]
+        profile.favorite_artist_ids_json = json.dumps(clean_artists)
+    if body.preferredGenres is not None:
+        clean_genres = [x.strip() for x in body.preferredGenres if x.strip()][:30]
+        profile.preferred_genres_json = json.dumps(clean_genres)
+    if body.strictLanguageFiltering is not None:
+        profile.strict_language_filtering = body.strictLanguageFiltering
+    if body.onboardingCurrentStep is not None:
+        profile.onboarding_current_step = body.onboardingCurrentStep
+    if body.onboardingVersion is not None:
+        profile.onboarding_version = body.onboardingVersion
+    if body.onboardingCompleted is not None:
+        profile.onboarding_completed = body.onboardingCompleted
+        if body.onboardingCompleted and profile.onboarding_completed_at is None:
+            profile.onboarding_completed_at = now
+        elif not body.onboardingCompleted:
+            profile.onboarding_completed_at = None
+
+    profile.preferences_updated_at = now
+    db.commit()
+    db.refresh(profile)
+    return get_music_preferences(current, db)
 
 
 @users_router.get("/me", response_model=UserMeOut)

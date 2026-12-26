@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   ChevronDown,
-  ChevronUp,
   Clock,
   Compass,
   Disc3,
@@ -67,14 +66,32 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [quickSearch, setQuickSearch] = useState('');
+  const [logoMenuOpen, setLogoMenuOpen] = useState(false);
+  const logoMenuRef = useRef<HTMLDivElement | null>(null);
 
   const {
-    sidebarCollapsed,
     backendHealth,
-    toggleSidebar,
     setBackendHealth,
   } = useAppShellStore();
   const { status: authStatus, user: authUser, restoreSession } = useAuthStore();
+
+  useEffect(() => {
+    if (!logoMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (logoMenuRef.current && !logoMenuRef.current.contains(e.target as Node)) {
+        setLogoMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLogoMenuOpen(false);
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [logoMenuOpen]);
 
   useEffect(() => {
     void restoreSession();
@@ -113,14 +130,58 @@ export function AppShell() {
       {/* Top Search & Sign-In Header (Flexbox for Mobile & Desktop) */}
       <header className="relative z-20 shrink-0 border-b border-relax-border bg-relax-bg/85 backdrop-blur-md px-3 sm:px-6 py-2.5">
         <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="order-1 flex items-center gap-2 text-left relax-focus-ring shrink-0"
-          >
-            <Disc3 className="h-5 w-5 text-relax-text" aria-hidden="true" />
-            <span className="font-semibold tracking-tight text-base">RELAX</span>
-          </button>
+          <div ref={logoMenuRef} className="relative order-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLogoMenuOpen((prev) => !prev)}
+              aria-label="Toggle RELAX menu"
+              aria-expanded={logoMenuOpen}
+              aria-haspopup="menu"
+              className="flex items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-relax-hover transition-colors relax-focus-ring"
+            >
+              <Disc3 className="h-5 w-5 text-relax-text" aria-hidden="true" />
+              <span className="font-semibold tracking-tight text-base">RELAX</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-relax-text-secondary transition-transform ${
+                  logoMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {logoMenuOpen && (
+              <nav
+                role="menu"
+                aria-label="RELAX shortcuts"
+                className="absolute left-0 top-full mt-2 w-60 rounded-xl border border-relax-border bg-relax-bg-secondary/95 backdrop-blur-md p-1.5 shadow-2xl z-50 max-h-[75vh] overflow-y-auto"
+              >
+                {LIBRARY_SHORTCUTS.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    location.pathname === item.path ||
+                    location.pathname.startsWith(`${item.path}/`);
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        navigate(item.path);
+                        setLogoMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors ${
+                        active
+                          ? 'bg-relax-text text-relax-bg font-medium'
+                          : 'text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
 
           <form
             onSubmit={handleQuickSearchSubmit}
@@ -166,41 +227,13 @@ export function AppShell() {
         </ErrorBoundary>
       </main>
 
-      {/* Bottom Toggleable Side-Panel & Navigation Dock */}
+      {/* Bottom Navigation Dock */}
       <div className="relative z-20 shrink-0 border-t border-relax-border bg-relax-bg-secondary/95 backdrop-blur-md">
-        {!sidebarCollapsed && (
-          <nav
-            aria-label="Extended navigation"
-            className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-relax-border max-h-32 overflow-y-auto"
-          >
-            {LIBRARY_SHORTCUTS.map((item) => {
-              const Icon = item.icon;
-              const active =
-                location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
-              return (
-                <button
-                  key={item.path}
-                  type="button"
-                  onClick={() => navigate(item.path)}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
-                    active
-                      ? 'border-relax-text bg-relax-text text-relax-bg font-medium'
-                      : 'border-relax-border bg-relax-surface/80 text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
         <nav
           aria-label="Main navigation"
-          className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5"
+          className="flex flex-wrap items-center justify-center sm:justify-between gap-2 px-3 py-1.5"
         >
-          <div className="flex flex-1 flex-wrap items-center justify-center sm:justify-start gap-1">
+          <div className="flex flex-1 flex-wrap items-center justify-center gap-1">
             {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
               const active = isNavActive(item.path);
@@ -221,21 +254,6 @@ export function AppShell() {
               );
             })}
           </div>
-
-          <button
-            type="button"
-            aria-label={sidebarCollapsed ? 'Expand bottom panel' : 'Collapse bottom panel'}
-            aria-expanded={!sidebarCollapsed}
-            onClick={toggleSidebar}
-            className="inline-flex items-center gap-1 rounded-md border border-relax-border bg-relax-surface px-2.5 py-1.5 text-xs text-relax-text-secondary hover:text-relax-text hover:bg-relax-hover transition-colors shrink-0"
-          >
-            {sidebarCollapsed ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden sm:inline">{sidebarCollapsed ? 'More' : 'Less'}</span>
-          </button>
         </nav>
       </div>
 

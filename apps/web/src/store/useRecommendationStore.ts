@@ -19,6 +19,7 @@ import { useLibraryStore } from './useLibraryStore';
 import { useLocalMusicStore } from './useLocalMusicStore';
 import { playbackController } from './usePlayerShellStore';
 import { streamingApiClient } from './useStreamingStore';
+import { catalogService } from '../services/catalogService';
 import { classifyTrackLanguage, filterTracksByLanguage } from '../services/languageClassifier';
 
 const PROFILE_KEY = 'relax.recommendation.profile.v1';
@@ -117,6 +118,8 @@ interface RecommendationState {
   preferredGenres: string[];
   strictLanguageFiltering: boolean;
   onboardingCompleted: boolean;
+  personalizedTracks: Track[];
+  personalizedLoading: boolean;
   dailyMixes: DailyMixCollection[];
   weeklyDiscovery: RecommendationItem[];
   madeForYou: RecommendationItem[];
@@ -124,6 +127,7 @@ interface RecommendationState {
   recordEvent: (event: ListeningBehaviorEvent) => void;
   recordTrackPlay: (track: Track) => void;
   refreshRecommendations: () => void;
+  fetchPersonalizedForPreferences: () => Promise<void>;
   getSimilarTracks: (seed: Track, limit?: number) => Track[];
   setPersonalizationEnabled: (enabled: boolean) => void;
   setExplorationMode: (mode: ExplorationMode) => void;
@@ -150,6 +154,8 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   preferredGenres: initialPrefs.preferredGenres,
   strictLanguageFiltering: initialPrefs.strictLanguageFiltering,
   onboardingCompleted: initialPrefs.onboardingCompleted,
+  personalizedTracks: [],
+  personalizedLoading: false,
   dailyMixes: [],
   weeklyDiscovery: [],
   madeForYou: [],
@@ -241,7 +247,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       });
 
     const poolMap = new Map<string, Track>();
-    for (const t of [...likedPool, ...playedPool, ...localPool, ...discoveryPool]) {
+    for (const t of [...get().personalizedTracks, ...likedPool, ...playedPool, ...localPool, ...discoveryPool]) {
       if (!poolMap.has(t.id)) poolMap.set(t.id, t);
     }
     const rawPool = Array.from(poolMap.values());
@@ -402,6 +408,57 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     saveMusicPrefs(next);
     set({ onboardingCompleted: true });
     get().refreshRecommendations();
+    void get().fetchPersonalizedForPreferences();
+  },
+
+  fetchPersonalizedForPreferences: async () => {
+    const { preferredLanguages, favoriteArtists, preferredGenres, strictLanguageFiltering, profile } = get();
+    if (preferredLanguages.length === 0 && favoriteArtists.length === 0 && preferredGenres.length === 0) {
+      return;
+    }
+    set({ personalizedLoading: true });
+    try {
+      const queries: string[] = [];
+      const primaryLang = preferredLanguages[0] ?? '';
+      for (const artist of favoriteArtists.slice(0, 3)) {
+        queries.push(primaryLang ? `${artist} ${primaryLang} song` : `${artist} official audio`);
+      }
+      for (const lang of preferredLanguages.slice(0, 2)) {
+        queries.push(`${lang} latest music songs`);
+      }
+      if (queries.length === 0 && preferredGenres.length > 0) {
+        queries.push(`${preferredGenres[0]} music`);
+      }
+
+      const controller = new AbortController();
+      const responses = await Promise.allSettled(
+        queries.slice(0, 4).map((q) => catalogService.search(q, controller.signal, 'online')),
+      );
+
+      const collected: Track[] = [];
+      const seen = new Set<string>();
+      for (const res of responses) {
+        if (res.status !== 'fulfilled') continue;
+        for (const t of res.value.results.tracks) {
+          if (!seen.has(t.id)) {
+            seen.add(t.id);
+            collected.push(t);
+          }
+        }
+      }
+
+      const filtered = filterTracksByLanguage(
+        collected,
+        preferredLanguages,
+        strictLanguageFiltering,
+        profile.dislikedTrackIds,
+        profile.blockedArtistNames,
+      );
+      set({ personalizedTracks: filtered.slice(0, 18), personalizedLoading: false });
+      get().refreshRecommendations();
+    } catch {
+      set({ personalizedLoading: false });
+    }
   },
 
   hideTrack: (trackId) => {

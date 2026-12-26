@@ -4,6 +4,7 @@ import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, Grid, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { LanguageOnboardingCard } from '../components/onboarding/LanguageOnboardingCard';
+import { filterTracksByLanguage } from '../services/languageClassifier';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { playbackController, usePlayerShellStore } from '../store/usePlayerShellStore';
@@ -25,7 +26,14 @@ export function HomePage() {
     dailyMixes,
     madeForYou,
     weeklyDiscovery,
+    personalizedTracks,
+    personalizedLoading,
+    preferredLanguages,
+    favoriteArtists,
+    strictLanguageFiltering,
+    profile: tasteProfile,
     refreshRecommendations,
+    fetchPersonalizedForPreferences,
     hideTrack: hideRecommendedTrack,
   } = useRecommendationStore();
 
@@ -35,7 +43,22 @@ export function HomePage() {
       void loadHomeDiscovery();
     }
     refreshRecommendations();
-  }, [initLocal, homeSections.length, loadHomeDiscovery, refreshRecommendations]);
+    if (
+      (preferredLanguages.length > 0 || favoriteArtists.length > 0) &&
+      personalizedTracks.length === 0
+    ) {
+      void fetchPersonalizedForPreferences();
+    }
+  }, [
+    initLocal,
+    homeSections.length,
+    loadHomeDiscovery,
+    refreshRecommendations,
+    preferredLanguages.length,
+    favoriteArtists.length,
+    personalizedTracks.length,
+    fetchPersonalizedForPreferences,
+  ]);
 
   const recentHistory = playbackController.history.getEntries().slice(0, 5);
 
@@ -61,6 +84,39 @@ export function HomePage() {
         </header>
 
         <LanguageOnboardingCard />
+
+        {personalizedLoading && personalizedTracks.length === 0 && (
+          <Panel className="flex items-center gap-3 py-6 justify-center">
+            <Spinner size="sm" />
+            <span className="text-sm text-relax-text-secondary">
+              Finding songs for {preferredLanguages.join(', ') || 'your preferences'}...
+            </span>
+          </Panel>
+        )}
+
+        {madeForYou.length > 0 && (
+          <Section
+            title="Recommended For You"
+            subtitle={
+              preferredLanguages.length > 0
+                ? `Curated for ${preferredLanguages.join(', ')}${favoriteArtists.length > 0 ? ` · ${favoriteArtists.slice(0, 3).join(', ')}` : ''}`
+                : 'Personalized from your taste profile'
+            }
+            action={<Badge variant="outline">For You</Badge>}
+          >
+            <ScatteredTrackGrid
+              tracks={madeForYou.slice(0, 6).map((item) => item.track)}
+              renderAction={(track) => (
+                <IconButton
+                  aria-label={`Hide ${track.title} from recommendations`}
+                  size="sm"
+                  onClick={() => hideRecommendedTrack(track.id)}
+                  icon={<EyeOff className="h-3.5 w-3.5" />}
+                />
+              )}
+            />
+          </Section>
+        )}
 
         {recentHistory.length > 0 && (
           <Section title="Recently Played" subtitle="Tracks from your current session">
@@ -102,32 +158,44 @@ export function HomePage() {
             </Button>
           </Panel>
         ) : (
-          homeSections.map((sec) => (
-            <Section
-              key={sec.id}
-              title={sec.title}
-              subtitle={sec.description}
-              action={<Badge variant="outline">{sec.source}</Badge>}
-            >
-              {sec.tracks.length === 0 ? (
-                <Panel className="text-sm text-relax-text-secondary">
-                  {sec.error ?? 'No tracks currently available in this feed.'}
-                </Panel>
-              ) : (
-                <ScatteredTrackGrid
-                  tracks={sec.tracks.slice(0, 6)}
-                  renderAction={(track) => (
-                    <IconButton
-                      aria-label={`Hide ${track.title}`}
-                      size="sm"
-                      onClick={() => void hideTrack(track.id)}
-                      icon={<EyeOff className="h-3.5 w-3.5" />}
-                    />
-                  )}
-                />
-              )}
-            </Section>
-          ))
+          homeSections.map((sec) => {
+            const visibleTracks = strictLanguageFiltering && preferredLanguages.length > 0
+              ? filterTracksByLanguage(
+                  sec.tracks,
+                  preferredLanguages,
+                  true,
+                  tasteProfile.dislikedTrackIds,
+                  tasteProfile.blockedArtistNames,
+                )
+              : sec.tracks;
+            if (visibleTracks.length === 0 && preferredLanguages.length > 0) return null;
+            return (
+              <Section
+                key={sec.id}
+                title={sec.title}
+                subtitle={sec.description}
+                action={<Badge variant="outline">{sec.source}</Badge>}
+              >
+                {visibleTracks.length === 0 ? (
+                  <Panel className="text-sm text-relax-text-secondary">
+                    {sec.error ?? 'No tracks currently available in this feed.'}
+                  </Panel>
+                ) : (
+                  <ScatteredTrackGrid
+                    tracks={visibleTracks.slice(0, 6)}
+                    renderAction={(track) => (
+                      <IconButton
+                        aria-label={`Hide ${track.title}`}
+                        size="sm"
+                        onClick={() => void hideTrack(track.id)}
+                        icon={<EyeOff className="h-3.5 w-3.5" />}
+                      />
+                    )}
+                  />
+                )}
+              </Section>
+            );
+          })
         )}
 
         {dailyMixes.length > 0 && (
@@ -160,26 +228,6 @@ export function HomePage() {
                 </Panel>
               ))}
             </Grid>
-          </Section>
-        )}
-
-        {madeForYou.length > 0 && (
-          <Section
-            title="Made for You"
-            subtitle="Hybrid recommendations ranked from your taste profile"
-            action={<Badge variant="outline">Personalized</Badge>}
-          >
-            <ScatteredTrackGrid
-              tracks={madeForYou.slice(0, 6).map((item) => item.track)}
-              renderAction={(track) => (
-                <IconButton
-                  aria-label={`Not interested in ${track.title}`}
-                  size="sm"
-                  onClick={() => hideRecommendedTrack(track.id)}
-                  icon={<EyeOff className="h-3.5 w-3.5" />}
-                />
-              )}
-            />
           </Section>
         )}
 

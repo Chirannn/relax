@@ -16,6 +16,25 @@ const SUGGESTED_GENRES = [
   'Jazz',
 ];
 
+const LANGUAGE_ARTIST_SUGGESTIONS: Record<string, string[]> = {
+  Tamil: ['A. R. Rahman', 'Anirudh Ravichander', 'Yuvan Shankar Raja', 'Ilaiyaraaja', 'Harris Jayaraj', 'Sid Sriram', 'G. V. Prakash Kumar', 'Santhosh Narayanan'],
+  English: ['The Weeknd', 'Taylor Swift', 'Coldplay', 'Billie Eilish', 'Drake', 'Dua Lipa', 'Arctic Monkeys', 'Ed Sheeran'],
+  Hindi: ['Arijit Singh', 'Pritam', 'Shreya Ghoshal', 'A. R. Rahman', 'Atif Aslam', 'Vishal-Shekhar', 'Sonu Nigam', 'Jubin Nautiyal'],
+  Telugu: ['Devi Sri Prasad', 'Thaman S', 'Sid Sriram', 'Anirudh Ravichander', 'M. M. Keeravani', 'Armaan Malik'],
+  Malayalam: ['Sushin Shyam', 'Hesham Abdul Wahab', 'K. S. Chithra', 'Gopi Sundar', 'Vineeth Sreenivasan', 'Shaan Rahman'],
+  Kannada: ['Vijay Prakash', 'Sanjith Hegde', 'Arjun Janya', 'B. Ajaneesh Loknath', 'Sonu Nigam', 'Raghu Dixit'],
+  Punjabi: ['Diljit Dosanjh', 'AP Dhillon', 'Sidhu Moose Wala', 'Karan Aujla', 'Guru Randhawa', 'Shubh'],
+  Bengali: ['Arijit Singh', 'Anupam Roy', 'Shreya Ghoshal', 'Fossils', 'Nachiketa Chakraborty', 'Rupam Islam'],
+  Marathi: ['Ajay-Atul', 'Shreya Ghoshal', 'Avadhoot Gupte', 'Bela Shende', 'Swapnil Bandodkar'],
+  Gujarati: ['Aditya Gadhvi', 'Jigardan Gadhavi', 'Kinjal Dave', 'Sachin-Jigar', 'Kirtidan Gadhvi'],
+  Urdu: ['Nusrat Fateh Ali Khan', 'Atif Aslam', 'Rahat Fateh Ali Khan', 'Ali Sethi', 'Abida Parveen'],
+  Korean: ['BTS', 'BLACKPINK', 'NewJeans', 'IU', 'Stray Kids', 'SEVENTEEN'],
+  Japanese: ['YOASOBI', 'Kenshi Yonezu', 'Ado', 'Fujii Kaze', 'RADWIMPS', 'Official HIGE DANdism'],
+  Spanish: ['Bad Bunny', 'Rosalía', 'Karol G', 'Shakira', 'J Balvin', 'Feid'],
+  French: ['Stromae', 'Daft Punk', 'Indila', 'Aya Nakamura', 'Angèle', 'Zaz'],
+  Arabic: ['Amr Diab', 'Fairuz', 'Nancy Ajram', 'Elissa', 'Tamer Hosny', 'Cairokee'],
+};
+
 export function LanguageOnboardingCard() {
   const {
     onboardingCompleted,
@@ -48,6 +67,23 @@ export function LanguageOnboardingCard() {
       setPreferredGenres([...preferredGenres, genre]);
     }
   };
+
+  const toggleArtist = (artist: string) => {
+    const exists = favoriteArtists.some((a) => a.toLowerCase() === artist.toLowerCase());
+    if (exists) {
+      setFavoriteArtists(favoriteArtists.filter((a) => a.toLowerCase() !== artist.toLowerCase()));
+    } else {
+      setFavoriteArtists([...favoriteArtists, artist]);
+    }
+  };
+
+  const suggestedArtists = Array.from(
+    new Set(
+      (preferredLanguages.length > 0 ? preferredLanguages : ['Tamil', 'English', 'Hindi']).flatMap(
+        (lang) => LANGUAGE_ARTIST_SUGGESTIONS[lang] ?? [],
+      ),
+    ),
+  );
 
   const addArtist = (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,11 +160,43 @@ export function LanguageOnboardingCard() {
 
       {step === 2 && (
         <div className="space-y-3">
+          {suggestedArtists.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs text-relax-text-secondary">
+                {preferredLanguages.length > 0
+                  ? `Suggested for ${preferredLanguages.join(', ')}:`
+                  : 'Suggested artists:'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {suggestedArtists.map((artist) => {
+                  const selected = favoriteArtists.some(
+                    (a) => a.toLowerCase() === artist.toLowerCase(),
+                  );
+                  return (
+                    <button
+                      key={artist}
+                      type="button"
+                      onClick={() => toggleArtist(artist)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+                        selected
+                          ? 'bg-white text-black border-white'
+                          : 'bg-white/[0.03] text-relax-text-secondary border-white/[0.12] hover:text-white hover:border-white/30'
+                      }`}
+                    >
+                      {selected ? <Check className="h-3 w-3" /> : <span aria-hidden="true">+</span>}
+                      <span>{artist}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <form onSubmit={addArtist} className="flex gap-2">
             <Input
               value={artistInput}
               onChange={(e) => setArtistInput(e.target.value)}
-              placeholder="Enter an artist name (e.g. A. R. Rahman, Anirudh)..."
+              placeholder="Or type another artist name..."
               aria-label="Favorite artist input"
             />
             <Button type="submit" variant="secondary" size="sm">
@@ -137,17 +205,19 @@ export function LanguageOnboardingCard() {
           </form>
           {favoriteArtists.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {favoriteArtists.map((artist) => (
-                <button
-                  key={artist}
-                  type="button"
-                  onClick={() => setFavoriteArtists(favoriteArtists.filter((a) => a !== artist))}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white text-black px-3 py-1 text-xs font-medium"
-                >
-                  <span>{artist}</span>
-                  <span aria-hidden="true">×</span>
-                </button>
-              ))}
+              {favoriteArtists
+                .filter((a) => !suggestedArtists.some((s) => s.toLowerCase() === a.toLowerCase()))
+                .map((artist) => (
+                  <button
+                    key={artist}
+                    type="button"
+                    onClick={() => toggleArtist(artist)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white text-black px-3 py-1 text-xs font-medium"
+                  >
+                    <span>{artist}</span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
             </div>
           )}
         </div>

@@ -6,7 +6,28 @@ import './index.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        // Check for updates immediately, when returning to the app, and every 5 minutes
+        void registration.update();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            void registration.update();
+          }
+        });
+        window.setInterval(() => {
+          void registration.update();
+        }, 5 * 60 * 1000);
+      })
+      .catch(() => {});
   });
 }
 

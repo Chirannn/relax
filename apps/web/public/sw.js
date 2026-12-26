@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'relax-shell-v1.1.0';
+const SHELL_CACHE = 'relax-shell-v1.1.1';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -30,11 +30,26 @@ self.addEventListener('fetch', (event) => {
   }
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/index.html')),
+      fetch(event.request, { cache: 'no-cache' })
+        .then((res) => {
+          const copy = res.clone();
+          void caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', copy));
+          return res;
+        })
+        .catch(() => caches.match('/index.html')),
     );
     return;
   }
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request)),
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request).then((res) => {
+        if (res.ok && url.origin === self.location.origin) {
+          const copy = res.clone();
+          void caches.open(SHELL_CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      });
+      return cached || networkFetch;
+    }),
   );
 });

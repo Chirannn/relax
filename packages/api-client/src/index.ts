@@ -464,12 +464,14 @@ export class RelaxApiClient {
     artist: string;
     album?: string;
     durationSec?: number;
+    trackId?: string;
   }): Promise<LyricsApiResult | null> {
     const qs = new URLSearchParams({ title: params.title, artist: params.artist });
     if (params.album) qs.set('album', params.album);
     if (params.durationSec && params.durationSec > 0) {
       qs.set('duration_sec', String(Math.round(params.durationSec)));
     }
+    if (params.trackId) qs.set('track_id', params.trackId);
     return this.requestJson<LyricsApiResult | null>(`/lyrics/resolve?${qs.toString()}`);
   }
 

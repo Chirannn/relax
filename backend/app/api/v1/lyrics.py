@@ -122,8 +122,9 @@ async def resolve_lyrics(
     artist: str = Query(..., min_length=1, max_length=255),
     album: str | None = Query(default=None, max_length=255),
     duration_sec: int | None = Query(default=None, ge=0),
+    track_id: str | None = Query(default=None, max_length=128),
 ) -> LyricsResultOut | None:
-    res = await lrclib_provider.get_lyrics(title, artist, album, duration_sec)
+    res = await lrclib_provider.get_lyrics(title, artist, album, duration_sec, track_id=track_id)
     return _to_out(res) if res else None
 
 

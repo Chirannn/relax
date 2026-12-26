@@ -15,7 +15,7 @@ import type {
   Track,
 } from '@relax/shared-types';
 import { useLocalMusicStore } from './useLocalMusicStore';
-import { playbackController } from './usePlayerShellStore';
+import { playbackController, usePlayerShellStore } from './usePlayerShellStore';
 import { streamingApiClient } from './useStreamingStore';
 
 const PREFS_KEY = 'relax.lyrics.prefs.v1';
@@ -232,6 +232,7 @@ export const useLyricsStore = create<LyricsState>((set, get) => {
           artist,
           album: track.album?.title,
           durationSec: track.durationMs > 0 ? Math.round(track.durationMs / 1000) : undefined,
+          trackId: track.id,
         });
 
         if (seq !== requestSeq) return; // Cancel outdated track response
@@ -261,7 +262,7 @@ export const useLyricsStore = create<LyricsState>((set, get) => {
           durationMs: res.durationMs ?? undefined,
         });
 
-        if (confidence < 0.55) {
+        if (confidence < 0.55 && track.providerId !== 'youtube') {
           set({
             status: 'unavailable',
             document: null,
@@ -457,4 +458,17 @@ playbackController.subscribe((pbState) => {
     }
   }
   store.updateSyncPosition(pbState.positionMs);
+});
+
+usePlayerShellStore.subscribe((shellState) => {
+  const store = useLyricsStore.getState();
+  const track = shellState.currentTrack;
+  if (!track || track.providerId !== 'youtube') return;
+  if (track.id !== lastTrackedId) {
+    lastTrackedId = track.id;
+    if (store.preferences.autoRetrieve) {
+      void store.loadForTrack(track);
+    }
+  }
+  store.updateSyncPosition(shellState.positionMs);
 });

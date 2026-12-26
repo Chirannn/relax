@@ -50,6 +50,7 @@ interface AuthState {
   offlineSessionPreserved: boolean;
   user: UserProfile | null;
   guestId: string;
+  pendingGuestConversionId: string | null;
   googleConfigured: boolean;
   googleClientId: string | null;
   pendingGuestMigration: boolean;
@@ -65,6 +66,7 @@ interface AuthState {
   busy: boolean;
   restoreSession: () => Promise<void>;
   setGuestMode: () => void;
+  beginGuestConversion: (guestId?: string) => void;
   executeGuestMigration: (opts?: { mergeWithExisting?: boolean; preferGuestPlayback?: boolean }) => Promise<MigrationResult>;
   retryGuestMigration: () => Promise<MigrationResult>;
   checkGoogleConfig: () => Promise<void>;
@@ -120,17 +122,15 @@ export const useAuthStore = create<AuthState>((set, get) => {
     res: AuthResponse,
     opts: { isNewAccount?: boolean } = {},
   ) => {
-    const previousGuestId = get().guestId || getOrCreateGuestId();
-    const wasActiveGuest =
-      get().authState === 'GUEST' ||
-      (typeof localStorage !== 'undefined' &&
-        localStorage.getItem('relax.guestSessionChosen.v1') === 'true');
+    const previousGuestId = get().pendingGuestConversionId || get().guestId || getOrCreateGuestId();
+    const wasActiveGuest = get().authState === 'GUEST' || Boolean(get().pendingGuestConversionId);
     const guestSummary = wasActiveGuest
       ? GuestMigrationService.inspectGuestData(previousGuestId)
       : null;
 
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('relax.lastAuthUserId.v1', user.userId);
+      localStorage.removeItem('relax.guestSessionChosen.v1');
     }
     secureSessionStorage.saveMetadata({
       userId: user.userId,
@@ -144,9 +144,12 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     let pendingMigration = false;
     if (
+      wasActiveGuest &&
+      user.isVerified &&
       guestSummary &&
       guestSummary.hasAnyData &&
-      !GuestMigrationService.isAlreadyMigrated(previousGuestId, user.userId)
+      !GuestMigrationService.isAlreadyMigrated(previousGuestId, user.userId) &&
+      !GuestMigrationService.isDismissed(previousGuestId, user.userId)
     ) {
       if (opts.isNewAccount) {
         const result = await GuestMigrationService.executeMigration(previousGuestId, user.userId, {
@@ -171,6 +174,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       authState: 'AUTHENTICATED',
       offlineSessionPreserved: false,
       user,
+      pendingGuestConversionId: null,
       pendingGuestMigration: pendingMigration,
       guestMigrationSummary: pendingMigration ? guestSummary : null,
       emailDeliveryConfigured: res.emailDeliveryConfigured,
@@ -185,6 +189,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
   offlineSessionPreserved: false,
   user: null,
   guestId: getOrCreateGuestId(),
+  pendingGuestConversionId: null,
   googleConfigured: false,
   googleClientId: null,
   pendingGuestMigration: false,
@@ -200,7 +205,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
   busy: false,
 
   clearError: () => set({ error: null }),
-  dismissGuestMigration: () => set({ pendingGuestMigration: false, guestMigrationSummary: null, migrationError: null }),
+  dismissGuestMigration: () => {
+    const user = get().user;
+    const guestId = get().guestId || getOrCreateGuestId();
+    if (user) {
+      GuestMigrationService.markDismissed(guestId, user.userId);
+    }
+    set({ pendingGuestMigration: false, guestMigrationSummary: null, migrationError: null });
+  },
+
+  beginGuestConversion: (guestId) => {
+    set({ pendingGuestConversionId: guestId || get().guestId || getOrCreateGuestId() });
+  },
 
   setGuestMode: () => {
     const guestId = getOrCreateGuestId();

@@ -17,7 +17,8 @@ import { useStartupStore } from '../../store/useStartupStore';
 
 export function HeaderAccountMenu() {
   const navigate = useNavigate();
-  const { status, authState, user, guestId, offlineSessionPreserved, logout } = useAuthStore();
+  const { status, authState, user, guestId, offlineSessionPreserved, logout, beginGuestConversion } =
+    useAuthStore();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -210,6 +211,7 @@ export function HeaderAccountMenu() {
                   type="button"
                   role="menuitem"
                   onClick={() => {
+                    beginGuestConversion(guestId);
                     setOpen(false);
                     navigate('/auth');
                   }}
@@ -222,6 +224,7 @@ export function HeaderAccountMenu() {
                   type="button"
                   role="menuitem"
                   onClick={() => {
+                    beginGuestConversion(guestId);
                     setOpen(false);
                     navigate('/auth');
                   }}
@@ -234,6 +237,7 @@ export function HeaderAccountMenu() {
                   type="button"
                   role="menuitem"
                   onClick={() => {
+                    beginGuestConversion(guestId);
                     setOpen(false);
                     navigate('/auth');
                   }}

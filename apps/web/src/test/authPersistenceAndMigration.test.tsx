@@ -240,4 +240,67 @@ describe('Persistent Authentication, Dynamic Header Account Menu & Lossless Gues
     expect(useStartupStore.getState().state).toBe('AUTHENTICATION_REQUIRED');
     expect(streamingApiClient.getAccessToken()).toBeNull();
   });
+
+  it('never shows GuestMigrationModal for normal Google/email login or empty guests, and respects dismissal', async () => {
+    // 1. Normal Google Sign-In (not active guest, even with historical guest localStorage key)
+    localStorage.setItem('relax.guestSessionChosen.v1', 'true');
+    useAuthStore.setState({ authState: 'UNAUTHENTICATED', pendingGuestConversionId: null });
+    vi.spyOn(streamingApiClient, 'loginWithGoogle').mockResolvedValue({
+      userId: 'usr_g_normal',
+      displayName: 'Normal Google',
+      email: 'normal@example.com',
+      isVerified: true,
+      sessionId: 'sess_1',
+      accessToken: 'tok_1',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      emailDeliveryConfigured: false,
+    });
+    vi.spyOn(streamingApiClient, 'getMe').mockResolvedValue({
+      userId: 'usr_g_normal',
+      displayName: 'Normal Google',
+      email: 'normal@example.com',
+      isVerified: true,
+      visibility: 'private',
+      authProvider: 'google',
+    });
+    vi.spyOn(streamingApiClient, 'getMusicPreferences').mockResolvedValue({
+      onboardingCompleted: true,
+      onboardingVersion: 1,
+      onboardingCurrentStep: 3,
+      onboardingCompletedAt: null,
+      preferredLanguages: ['English'],
+      primaryLanguage: 'English',
+      favoriteArtists: [],
+      preferredGenres: [],
+      strictLanguageFiltering: true,
+      preferencesUpdatedAt: null,
+    });
+
+    await useAuthStore.getState().loginWithGoogle('id_tok_normal');
+    expect(useAuthStore.getState().pendingGuestMigration).toBe(false);
+
+    // 2. Empty active guest signing in -> must NOT trigger popup
+    useAuthStore.setState({ authState: 'GUEST', guestId: 'guest_empty_1', pendingGuestMigration: false });
+    useAppShellStore.getState().setActiveProfileId('guest_empty_1');
+    useLibraryStore.setState({ playlists: [], likedTracks: [], savedAlbums: [], followedArtists: [] });
+    useRecommendationStore.setState({ preferredLanguages: [], favoriteArtists: [], preferredGenres: [], onboardingCompleted: false });
+    await useAuthStore.getState().loginWithGoogle('id_tok_empty');
+    expect(useAuthStore.getState().pendingGuestMigration).toBe(false);
+
+    // 3. Active guest with meaningful data -> triggers popup once; dismissing prevents reopening
+    useAuthStore.setState({ authState: 'GUEST', guestId: 'guest_rich_1', pendingGuestMigration: false });
+    useAppShellStore.getState().setActiveProfileId('guest_rich_1');
+    useRecommendationStore.getState().setPreferredLanguages(['Tamil']);
+    await useAuthStore.getState().loginWithGoogle('id_tok_rich');
+    expect(useAuthStore.getState().pendingGuestMigration).toBe(true);
+
+    useAuthStore.getState().dismissGuestMigration();
+    expect(useAuthStore.getState().pendingGuestMigration).toBe(false);
+    expect(GuestMigrationService.isDismissed('guest_rich_1', 'usr_g_normal')).toBe(true);
+
+    // Re-signing in as that guest -> popup remains dismissed
+    useAuthStore.setState({ authState: 'GUEST', guestId: 'guest_rich_1', pendingGuestMigration: false });
+    await useAuthStore.getState().loginWithGoogle('id_tok_rich_again');
+    expect(useAuthStore.getState().pendingGuestMigration).toBe(false);
+  });
 });

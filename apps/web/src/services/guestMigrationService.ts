@@ -55,6 +55,7 @@ export interface MigrationResult {
 
 const SNAPSHOT_PREFIX = 'relax.guestMigration.snapshot.v1.';
 const COMPLETED_PREFIX = 'relax.guestMigration.completed.v1.';
+const DISMISSED_PREFIX = 'relax.guestMigration.dismissed.v1.';
 
 function uniqueStrings(items: string[]): string[] {
   const seen = new Set<string>();
@@ -76,13 +77,14 @@ export const GuestMigrationService = {
     const rec = useRecommendationStore.getState();
     const lib = useLibraryStore.getState();
     const shell = useAppShellStore.getState();
+    const isGuestActive = shell.activeProfileId === guestId;
     const localCount = useLocalMusicStore.getState().tracks.length;
-    const historyCount = playbackController.history.getEntries().length;
+    const historyCount = isGuestActive ? playbackController.history.getEntries().length : 0;
 
-    let preferredLanguages = rec.preferredLanguages;
-    let favoriteArtists = rec.favoriteArtists;
-    let preferredGenres = rec.preferredGenres;
-    let onboardingCompleted = rec.onboardingCompleted;
+    let preferredLanguages = isGuestActive ? rec.preferredLanguages : [];
+    let favoriteArtists = isGuestActive ? rec.favoriteArtists : [];
+    let preferredGenres = isGuestActive ? rec.preferredGenres : [];
+    let onboardingCompleted = isGuestActive ? rec.onboardingCompleted : false;
 
     if (typeof localStorage !== 'undefined') {
       try {
@@ -100,11 +102,11 @@ export const GuestMigrationService = {
           onboardingCompleted = parsed.onboardingCompleted ?? onboardingCompleted;
         }
       } catch {
-        // use in-memory values
+        // use in-memory values if active
       }
     }
 
-    let searchHistory = shell.searchHistory;
+    let searchHistory = isGuestActive ? shell.searchHistory : [];
     if (typeof localStorage !== 'undefined') {
       try {
         const rawSearch = localStorage.getItem(`relax.searchHistory.v1.${guestId}`);
@@ -116,11 +118,16 @@ export const GuestMigrationService = {
       }
     }
 
+    const playlistsCount = isGuestActive ? lib.playlists.length : 0;
+    const likedTracksCount = isGuestActive ? lib.likedTracks.length : 0;
+    const savedAlbumsCount = isGuestActive ? lib.savedAlbums.length : 0;
+    const followedArtistsCount = isGuestActive ? lib.followedArtists.length : 0;
+
     const hasAnyData =
-      lib.playlists.length > 0 ||
-      lib.likedTracks.length > 0 ||
-      lib.savedAlbums.length > 0 ||
-      lib.followedArtists.length > 0 ||
+      playlistsCount > 0 ||
+      likedTracksCount > 0 ||
+      savedAlbumsCount > 0 ||
+      followedArtistsCount > 0 ||
       historyCount > 0 ||
       searchHistory.length > 0 ||
       preferredLanguages.length > 0 ||
@@ -130,10 +137,10 @@ export const GuestMigrationService = {
 
     return {
       guestId,
-      playlistsCount: lib.playlists.length,
-      likedTracksCount: lib.likedTracks.length,
-      savedAlbumsCount: lib.savedAlbums.length,
-      followedArtistsCount: lib.followedArtists.length,
+      playlistsCount,
+      likedTracksCount,
+      savedAlbumsCount,
+      followedArtistsCount,
       listeningHistoryCount: historyCount,
       searchHistoryCount: searchHistory.length,
       preferredLanguages,
@@ -202,6 +209,17 @@ export const GuestMigrationService = {
   isAlreadyMigrated(guestId: string, targetUserId: string): boolean {
     if (typeof localStorage === 'undefined') return false;
     return localStorage.getItem(`${COMPLETED_PREFIX}${guestId}.${targetUserId}`) === 'true';
+  },
+
+  isDismissed(guestId: string, targetUserId: string): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(`${DISMISSED_PREFIX}${guestId}.${targetUserId}`) === 'true';
+  },
+
+  markDismissed(guestId: string, targetUserId: string): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`${DISMISSED_PREFIX}${guestId}.${targetUserId}`, 'true');
+    }
   },
 
   async executeMigration(

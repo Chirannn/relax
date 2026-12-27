@@ -1,5 +1,7 @@
 package com.relax.app;
 
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -12,6 +14,7 @@ import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Build;
 import androidx.annotation.Nullable;
+import androidx.core.app.ServiceCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
@@ -67,6 +70,8 @@ public class RelaxMediaService extends MediaSessionService {
             }
         });
 
+        ensureNotificationChannel();
+
         DefaultMediaNotificationProvider notificationProvider =
             new DefaultMediaNotificationProvider.Builder(this)
                 .setChannelId(NOTIFICATION_CHANNEL_ID)
@@ -90,6 +95,21 @@ public class RelaxMediaService extends MediaSessionService {
         }
 
         mediaSession = sessionBuilder.build();
+    }
+
+    private void ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null && nm.getNotificationChannel(NOTIFICATION_CHANNEL_ID) == null) {
+                NotificationChannel channel = new NotificationChannel(
+                    NOTIFICATION_CHANNEL_ID,
+                    "RELAX Playback",
+                    NotificationManager.IMPORTANCE_LOW
+                );
+                channel.setDescription("RELAX background audio playback controls");
+                nm.createNotificationChannel(channel);
+            }
+        }
     }
 
     @Nullable
@@ -136,7 +156,7 @@ public class RelaxMediaService extends MediaSessionService {
             player.stop();
             player.clearMediaItems();
         }
-        stopForeground(STOP_FOREGROUND_REMOVE);
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 

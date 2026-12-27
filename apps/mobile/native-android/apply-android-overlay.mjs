@@ -28,7 +28,7 @@ let appGradle = fs.readFileSync(appGradlePath, 'utf8');
 if (!appGradle.includes('media3-exoplayer')) {
   appGradle = appGradle.replace(
     /dependencies\s*\{/,
-    `dependencies {\n    implementation "androidx.media3:media3-exoplayer:1.4.1"\n    implementation "androidx.media3:media3-session:1.4.1"`,
+    `dependencies {\n    implementation "androidx.media3:media3-common:1.4.1"\n    implementation "androidx.media3:media3-datasource:1.4.1"\n    implementation "androidx.media3:media3-exoplayer:1.4.1"\n    implementation "androidx.media3:media3-session:1.4.1"`,
   );
   fs.writeFileSync(appGradlePath, appGradle);
 }

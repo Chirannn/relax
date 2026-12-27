@@ -11,6 +11,9 @@ on:
       - 'packages/**'
       - '.github/workflows/android-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -46,6 +49,9 @@ jobs:
 
       - name: Initialize & sync Capacitor Android
         working-directory: apps/mobile
+        env:
+          RELAX_VERSION_CODE: ${{ github.run_number }}
+          RELAX_VERSION_NAME: 1.1.${{ github.run_number }}
         run: |
           if [ ! -f "android/gradlew" ]; then
             rm -rf android
@@ -54,15 +60,51 @@ jobs:
           npx cap sync android
           node native-android/apply-android-overlay.mjs
 
-      - name: Build Debug APK
+      - name: Build APK (Signed Release if configured, else Debug)
+        id: build_apk
         working-directory: apps/mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APK_NAME: relax-v1.1.${{ github.run_number }}.apk
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk "../../$APK_NAME"
+            rm -f app/release.keystore
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "../../$APK_NAME"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+          SHA256=$(sha256sum "../../$APK_NAME" | awk '{print $1}')
+          echo "apk_path=apps/mobile/$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: relax-android-debug.apk
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.build_apk.outputs.apk_path }}
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.${{ github.run_number }}
+          name: RELAX v1.1.${{ github.run_number }}
+          body: |
+            RELAX Android Build v1.1.${{ github.run_number }}
+            - Signed Release: ${{ steps.build_apk.outputs.signed }}
+            - Live Web/UI Channel: https://relax-ten-orcin.vercel.app
+            - SHA-256: `${{ steps.build_apk.outputs.sha256 }}`
+          files: ${{ steps.build_apk.outputs.apk_path }}

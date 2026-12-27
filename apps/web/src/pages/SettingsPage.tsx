@@ -11,6 +11,7 @@ import {
   AccountSettingsSection,
   PrivacySettingsSection,
 } from '../components/settings/AccountSettingsSection';
+import { AppUpdatesSection } from '../components/settings/AppUpdatesSection';
 import { AudioSettingsSection } from '../components/audio/AudioSettingsSection';
 import { usePlatformStore } from '../store/usePlatformStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
@@ -499,6 +500,7 @@ export function SettingsPage() {
                         <span className="text-relax-text-secondary">Version</span>
                         <span className="text-relax-text font-medium">{backendHealth?.version ?? '1.1.0'}</span>
                       </div>
+                      <AppUpdatesSection />
                     </div>
                   </>
                 )}

@@ -132,15 +132,23 @@ export function SearchPage() {
     }
 
     if (!providerConnected || !results) {
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       return (
-        <Panel className="space-y-2">
+        <Panel className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium text-relax-text">No Search Sources Connected</p>
-            <Badge variant="outline">Offline / No Backend</Badge>
+            <p className="text-sm font-medium text-relax-text">
+              {isOffline ? 'No Internet Connection' : 'Online Search Unavailable'}
+            </p>
+            <Badge variant="outline">{isOffline ? 'Offline' : 'Connection Issue'}</Badge>
           </div>
           <p className="text-sm text-relax-text-secondary">
-            No results for &ldquo;{query}&rdquo;. Import local music in Your Library or start the backend for online streaming search.
+            {isOffline
+              ? `Cannot search online for “${query}” while offline. Your local library remains searchable.`
+              : `Could not reach the online music service for “${query}”. Please check your connection and try again.`}
           </p>
+          <Button variant="outline" size="sm" onClick={() => submitQuery(query)}>
+            Retry Search
+          </Button>
         </Panel>
       );
     }

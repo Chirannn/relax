@@ -150,6 +150,26 @@ export class RelaxApiClient {
     return this.accessToken;
   }
 
+  private async parseJsonSafe<T>(response: Response, contextLabel: string): Promise<T> {
+    const contentType = response.headers.get('content-type') ?? '';
+    const text = await response.text();
+    if (!text.trim()) {
+      throw new Error(`${contextLabel}: empty response from server.`);
+    }
+    const looksHtml =
+      contentType.includes('text/html') ||
+      text.trimStart().startsWith('<!') ||
+      text.trimStart().toLowerCase().startsWith('<html');
+    if (looksHtml) {
+      throw new Error(`${contextLabel}: unexpected HTML response from server.`);
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new Error(`${contextLabel}: invalid server response.`);
+    }
+  }
+
   private async requestJson<T>(
     path: string,
     init: RequestInit = {},
@@ -178,7 +198,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       let detail = `Request failed (${response.status})`;
       try {
-        const err = (await response.json()) as { detail?: string };
+        const err = await this.parseJsonSafe<{ detail?: string }>(response, detail);
         if (err?.detail) detail = err.detail;
       } catch {
         // ignore non-JSON error body
@@ -187,7 +207,10 @@ export class RelaxApiClient {
       error.status = response.status;
       throw error;
     }
-    return response.json() as Promise<T>;
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return this.parseJsonSafe<T>(response, 'Request failed');
   }
 
   async getHealth(): Promise<HealthResponse> {
@@ -195,7 +218,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       throw new Error(`Health check failed with status ${response.status}`);
     }
-    return response.json() as Promise<HealthResponse>;
+    return this.parseJsonSafe<HealthResponse>(response, 'Health check failed');
   }
 
   async listProviders(): Promise<ProviderSummary[]> {
@@ -203,7 +226,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       throw new Error(`Failed to fetch providers (${response.status})`);
     }
-    return response.json() as Promise<ProviderSummary[]>;
+    return this.parseJsonSafe<ProviderSummary[]>(response, 'Provider list failed');
   }
 
   async toggleProvider(providerId: string, enabled: boolean): Promise<ProviderSummary> {
@@ -215,7 +238,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       throw new Error(`Failed to toggle provider (${response.status})`);
     }
-    return response.json() as Promise<ProviderSummary>;
+    return this.parseJsonSafe<ProviderSummary>(response, 'Toggle provider failed');
   }
 
   async checkProviderHealth(providerId: string): Promise<ProviderHealthApiResponse> {
@@ -223,7 +246,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       throw new Error(`Health check failed (${response.status})`);
     }
-    return response.json() as Promise<ProviderHealthApiResponse>;
+    return this.parseJsonSafe<ProviderHealthApiResponse>(response, 'Provider health failed');
   }
 
   async searchStreaming(
@@ -239,7 +262,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       throw new Error(`Streaming search failed (${response.status})`);
     }
-    return response.json() as Promise<StreamingSearchApiResponse>;
+    return this.parseJsonSafe<StreamingSearchApiResponse>(response, 'Streaming search failed');
   }
 
   async resolveStreamUrl(
@@ -254,7 +277,7 @@ export class RelaxApiClient {
     if (!response.ok) {
       throw new Error(`Stream resolution failed (${response.status})`);
     }
-    return response.json() as Promise<StreamResolutionApiResponse>;
+    return this.parseJsonSafe<StreamResolutionApiResponse>(response, 'Stream resolution failed');
   }
 
   async clearStreamingCache(): Promise<{ clearedEntries: number }> {

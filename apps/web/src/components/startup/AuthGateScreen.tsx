@@ -117,15 +117,24 @@ export function AuthGateScreen() {
                 <div ref={googleBtnRef} className="overflow-hidden rounded-full" />
               </div>
             ) : (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full rounded-full"
-                disabled
-                title="Google Sign-In requires GOOGLE_CLIENT_ID to be configured."
-              >
-                Continue with Google (Unavailable — Unconfigured)
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 rounded-full"
+                  disabled
+                >
+                  Continue with Google (Unavailable)
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => void checkGoogleConfig()}
+                >
+                  Retry
+                </Button>
+              </div>
             )}
 
             <Button

@@ -6,11 +6,13 @@ const androidDir = path.join(mobileDir, 'android');
 const appSrcDir = path.join(androidDir, 'app', 'src', 'main');
 const pkgDir = path.join(appSrcDir, 'java', 'com', 'relax', 'app');
 const drawableDir = path.join(appSrcDir, 'res', 'drawable');
+const xmlDir = path.join(appSrcDir, 'res', 'xml');
 
 fs.mkdirSync(pkgDir, { recursive: true });
 fs.mkdirSync(drawableDir, { recursive: true });
+fs.mkdirSync(xmlDir, { recursive: true });
 
-for (const file of ['RelaxMediaService.java', 'RelaxAudioPlugin.java']) {
+for (const file of ['RelaxMediaService.java', 'RelaxAudioPlugin.java', 'RelaxUpdaterPlugin.java']) {
   fs.copyFileSync(
     path.join(mobileDir, 'native-android', file),
     path.join(pkgDir, file),
@@ -22,7 +24,12 @@ fs.copyFileSync(
   path.join(drawableDir, 'ic_relax_notification.xml'),
 );
 
-// 1. Add Media3 dependencies to app/build.gradle
+fs.copyFileSync(
+  path.join(mobileDir, 'native-android', 'file_paths.xml'),
+  path.join(xmlDir, 'file_paths.xml'),
+);
+
+// 1. Add Media3 dependencies & optional CI versionCode/versionName to app/build.gradle
 const appGradlePath = path.join(androidDir, 'app', 'build.gradle');
 let appGradle = fs.readFileSync(appGradlePath, 'utf8');
 if (!appGradle.includes('media3-exoplayer')) {
@@ -30,10 +37,16 @@ if (!appGradle.includes('media3-exoplayer')) {
     /dependencies\s*\{/,
     `dependencies {\n    implementation "androidx.media3:media3-common:1.4.1"\n    implementation "androidx.media3:media3-datasource:1.4.1"\n    implementation "androidx.media3:media3-exoplayer:1.4.1"\n    implementation "androidx.media3:media3-session:1.4.1"`,
   );
-  fs.writeFileSync(appGradlePath, appGradle);
 }
+if (process.env.RELAX_VERSION_CODE) {
+  appGradle = appGradle.replace(/versionCode\s+\d+/, `versionCode ${process.env.RELAX_VERSION_CODE}`);
+}
+if (process.env.RELAX_VERSION_NAME) {
+  appGradle = appGradle.replace(/versionName\s+"[^"]*"/, `versionName "${process.env.RELAX_VERSION_NAME}"`);
+}
+fs.writeFileSync(appGradlePath, appGradle);
 
-// 2. Patch AndroidManifest.xml with foreground media playback permissions & RelaxMediaService
+// 2. Patch AndroidManifest.xml with foreground media playback permissions, installer permission, FileProvider & RelaxMediaService
 const manifestPath = path.join(appSrcDir, 'AndroidManifest.xml');
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 const perms = [
@@ -41,6 +54,7 @@ const perms = [
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'android.permission.WAKE_LOCK',
   'android.permission.POST_NOTIFICATIONS',
+  'android.permission.REQUEST_INSTALL_PACKAGES',
 ];
 for (const perm of perms) {
   if (!manifest.includes(perm)) {
@@ -51,7 +65,6 @@ for (const perm of perms) {
   }
 }
 
-// Remove stale non-existent RelaxPlaybackService entry if present
 manifest = manifest.replace(
   /<service\s+android:name="\.RelaxPlaybackService"[\s\S]*?<\/service>\s*/g,
   '',
@@ -71,9 +84,25 @@ if (!manifest.includes('RelaxMediaService')) {
     </application>`,
   );
 }
+
+if (!manifest.includes('androidx.core.content.FileProvider')) {
+  manifest = manifest.replace(
+    '</application>',
+    `    <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="\${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>`,
+  );
+}
 fs.writeFileSync(manifestPath, manifest);
 
-// 3. Register RelaxAudioPlugin in MainActivity
+// 3. Register RelaxAudioPlugin & RelaxUpdaterPlugin in MainActivity
 const mainActivityJava = path.join(pkgDir, 'MainActivity.java');
 const mainActivityKt = path.join(pkgDir, 'MainActivity.kt');
 if (fs.existsSync(mainActivityJava)) {
@@ -81,7 +110,7 @@ if (fs.existsSync(mainActivityJava)) {
   if (!src.includes('RelaxAudioPlugin')) {
     src = src.replace(
       'public class MainActivity extends BridgeActivity {}',
-      `import android.os.Bundle;\n\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(RelaxAudioPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}`,
+      `import android.os.Bundle;\n\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(RelaxAudioPlugin.class);\n        registerPlugin(RelaxUpdaterPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}`,
     );
     fs.writeFileSync(mainActivityJava, src);
   }
@@ -90,10 +119,10 @@ if (fs.existsSync(mainActivityJava)) {
   if (!src.includes('RelaxAudioPlugin')) {
     src = src.replace(
       'class MainActivity : BridgeActivity()',
-      `import android.os.Bundle\n\nclass MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        registerPlugin(RelaxAudioPlugin::class.java)\n        super.onCreate(savedInstanceState)\n    }\n}`,
+      `import android.os.Bundle\n\nclass MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        registerPlugin(RelaxAudioPlugin::class.java)\n        registerPlugin(RelaxUpdaterPlugin::class.java)\n        super.onCreate(savedInstanceState)\n    }\n}`,
     );
     fs.writeFileSync(mainActivityKt, src);
   }
 }
 
-console.log('Applied Android Media3 overlay successfully.');
+console.log('Applied Android Media3 & Updater overlay successfully.');

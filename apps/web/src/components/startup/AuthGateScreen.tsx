@@ -3,11 +3,13 @@ import { Disc3, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { Button, Divider, IconButton, Input, Modal, Panel } from '@relax/ui';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useStartupStore } from '../../store/useStartupStore';
+import { isNativeGoogleAuthSupported, signInWithNativeGoogle } from '../../services/nativeGoogleAuth';
 
 export function AuthGateScreen() {
   const {
     googleConfigured,
     googleClientId,
+    googleConfigLoading,
     busy,
     error,
     checkGoogleConfig,
@@ -29,8 +31,10 @@ export function AuthGateScreen() {
     void checkGoogleConfig();
   }, [checkGoogleConfig]);
 
+  const nativeGoogle = isNativeGoogleAuthSupported();
+
   useEffect(() => {
-    if (!googleConfigured || !googleClientId || !googleBtnRef.current) return;
+    if (nativeGoogle || !googleConfigured || !googleClientId || !googleBtnRef.current) return;
     const renderGoogleBtn = () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return;
       window.google.accounts.id.initialize({
@@ -67,7 +71,20 @@ export function AuthGateScreen() {
       script.onload = renderGoogleBtn;
       document.head.appendChild(script);
     }
-  }, [googleConfigured, googleClientId, loginWithGoogle, onAuthSuccess]);
+  }, [nativeGoogle, googleConfigured, googleClientId, loginWithGoogle, onAuthSuccess]);
+
+  const handleNativeGoogleSignIn = async () => {
+    if (!googleClientId) return;
+    setLocalError(null);
+    clearError();
+    try {
+      const idToken = await signInWithNativeGoogle(googleClientId);
+      await loginWithGoogle(idToken, true);
+      await onAuthSuccess();
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Google Sign-In failed');
+    }
+  };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +129,21 @@ export function AuthGateScreen() {
           )}
 
           <div className="space-y-2.5">
-            {googleConfigured ? (
+            {googleConfigLoading ? (
+              <Button type="button" variant="outline" className="w-full rounded-full" disabled>
+                Checking Google Sign-In...
+              </Button>
+            ) : googleConfigured && nativeGoogle ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full rounded-full"
+                disabled={busy}
+                onClick={() => void handleNativeGoogleSignIn()}
+              >
+                Continue with Google
+              </Button>
+            ) : googleConfigured ? (
               <div className="flex justify-center">
                 <div ref={googleBtnRef} className="overflow-hidden rounded-full" />
               </div>

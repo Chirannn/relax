@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { Badge, Button, Checkbox, Container, Divider, IconButton, Input, Panel } from '@relax/ui';
 import { streamingApiClient } from '../store/useStreamingStore';
 import { useAuthStore } from '../store/useAuthStore';
+import { isNativeGoogleAuthSupported, signInWithNativeGoogle } from '../services/nativeGoogleAuth';
 
 declare global {
   interface Window {
@@ -30,6 +31,7 @@ export function AuthPage() {
     user,
     googleConfigured,
     googleClientId,
+    googleConfigLoading,
     busy,
     error,
     login,
@@ -39,13 +41,14 @@ export function AuthPage() {
     clearError,
   } = useAuthStore();
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const nativeGoogle = isNativeGoogleAuthSupported();
 
   useEffect(() => {
     void checkGoogleConfig();
   }, [checkGoogleConfig]);
 
   useEffect(() => {
-    if (!googleConfigured || !googleClientId || !googleBtnRef.current) return;
+    if (nativeGoogle || !googleConfigured || !googleClientId || !googleBtnRef.current) return;
     const renderGoogleBtn = () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return;
       window.google.accounts.id.initialize({
@@ -78,7 +81,20 @@ export function AuthPage() {
       script.onload = renderGoogleBtn;
       document.head.appendChild(script);
     }
-  }, [googleConfigured, googleClientId, loginWithGoogle, navigate]);
+  }, [nativeGoogle, googleConfigured, googleClientId, loginWithGoogle, navigate]);
+
+  const handleNativeGoogleSignIn = async () => {
+    if (!googleClientId) return;
+    setLocalError(null);
+    clearError();
+    try {
+      const idToken = await signInWithNativeGoogle(googleClientId);
+      await loginWithGoogle(idToken, true);
+      navigate('/settings');
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Google Sign-In failed');
+    }
+  };
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
@@ -263,18 +279,31 @@ export function AuthPage() {
 
               <div className="pt-2 space-y-2">
                 <Divider />
-                {googleConfigured ? (
-                  <div ref={googleBtnRef} className="flex justify-center pt-1" />
-                ) : (
+                {googleConfigLoading ? (
+                  <Button type="button" variant="outline" className="w-full" disabled>
+                    Checking Google Sign-In...
+                  </Button>
+                ) : googleConfigured && nativeGoogle ? (
                   <Button
                     type="button"
                     variant="outline"
                     className="w-full"
-                    disabled
-                    title="Configure GOOGLE_CLIENT_ID on the backend to enable Sign in with Google"
+                    disabled={busy}
+                    onClick={() => void handleNativeGoogleSignIn()}
                   >
-                    Sign in with Google (Requires GOOGLE_CLIENT_ID)
+                    Sign in with Google
                   </Button>
+                ) : googleConfigured ? (
+                  <div ref={googleBtnRef} className="flex justify-center pt-1" />
+                ) : (
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" className="flex-1" disabled>
+                      Sign in with Google (Unavailable)
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => void checkGoogleConfig()}>
+                      Retry
+                    </Button>
+                  </div>
                 )}
               </div>
             </form>

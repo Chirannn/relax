@@ -53,6 +53,7 @@ interface AuthState {
   pendingGuestConversionId: string | null;
   googleConfigured: boolean;
   googleClientId: string | null;
+  googleConfigLoading: boolean;
   pendingGuestMigration: boolean;
   guestMigrationSummary: GuestMigrationSummary | null;
   migrationBusy: boolean;
@@ -192,6 +193,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
   pendingGuestConversionId: null,
   googleConfigured: false,
   googleClientId: null,
+  googleConfigLoading: false,
   pendingGuestMigration: false,
   guestMigrationSummary: null,
   migrationBusy: false,
@@ -257,12 +259,23 @@ export const useAuthStore = create<AuthState>((set, get) => {
   },
 
   checkGoogleConfig: async () => {
-    try {
-      const res = await streamingApiClient.getGoogleAuthStatus();
-      set({ googleConfigured: Boolean(res.configured), googleClientId: res.clientId ?? null });
-    } catch {
-      set({ googleConfigured: false, googleClientId: null });
+    set({ googleConfigLoading: true });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await streamingApiClient.getGoogleAuthStatus();
+        set({
+          googleConfigured: Boolean(res.configured),
+          googleClientId: res.clientId ?? null,
+          googleConfigLoading: false,
+        });
+        return;
+      } catch {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      }
     }
+    set({ googleConfigured: false, googleClientId: null, googleConfigLoading: false });
   },
 
   restoreSession: async () => {

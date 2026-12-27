@@ -41,6 +41,7 @@ if (!appGradle.includes('media3-exoplayer')) {
   appGradle = appGradle.replace(
     /dependencies\s*\{/,
     `dependencies {
+    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.9.24")
     implementation "androidx.media3:media3-common:1.4.1"
     implementation "androidx.media3:media3-datasource:1.4.1"
     implementation "androidx.media3:media3-exoplayer:1.4.1"

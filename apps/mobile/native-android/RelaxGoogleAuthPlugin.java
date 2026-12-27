@@ -1,24 +1,20 @@
 package com.relax.app;
 
 import android.app.Activity;
-import android.os.CancellationSignal;
-import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
-import androidx.credentials.Credential;
-import androidx.credentials.CredentialManager;
-import androidx.credentials.CredentialManagerCallback;
-import androidx.credentials.CustomCredential;
-import androidx.credentials.GetCredentialRequest;
-import androidx.credentials.GetCredentialResponse;
-import androidx.credentials.exceptions.GetCredentialException;
+import android.content.Intent;
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.tasks.Task;
 
 @CapacitorPlugin(name = "RelaxGoogleAuth")
 public class RelaxGoogleAuthPlugin extends Plugin {
@@ -37,51 +33,39 @@ public class RelaxGoogleAuthPlugin extends Plugin {
             return;
         }
 
-        GetGoogleIdOption googleIdOption = new GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(serverClientId.trim())
-            .setAutoSelectEnabled(false)
+        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(serverClientId.trim())
+            .requestEmail()
             .build();
 
-        GetCredentialRequest request = new GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
-            .build();
+        GoogleSignInClient client = GoogleSignIn.getClient(activity, gso);
+        client.signOut().addOnCompleteListener(activity, ignored -> {
+            Intent signInIntent = client.getSignInIntent();
+            startActivityForResult(call, signInIntent, "handleGoogleSignInResult");
+        });
+    }
 
-        CredentialManager credentialManager = CredentialManager.create(activity);
-        credentialManager.getCredentialAsync(
-            activity,
-            request,
-            new CancellationSignal(),
-            ContextCompat.getMainExecutor(activity),
-            new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
-                @Override
-                public void onResult(GetCredentialResponse result) {
-                    Credential credential = result.getCredential();
-                    if (
-                        credential instanceof CustomCredential &&
-                        GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())
-                    ) {
-                        try {
-                            GoogleIdTokenCredential tokenCred =
-                                GoogleIdTokenCredential.createFrom(credential.getData());
-                            JSObject res = new JSObject();
-                            res.put("idToken", tokenCred.getIdToken());
-                            res.put("email", tokenCred.getId());
-                            res.put("displayName", tokenCred.getDisplayName() != null ? tokenCred.getDisplayName() : "");
-                            call.resolve(res);
-                        } catch (GoogleIdTokenParsingException e) {
-                            call.reject("Invalid Google ID token: " + e.getMessage());
-                        }
-                    } else {
-                        call.reject("Unexpected credential type returned by Credential Manager.");
-                    }
-                }
-
-                @Override
-                public void onError(@NonNull GetCredentialException e) {
-                    call.reject("Google Sign-In failed: " + e.getMessage());
-                }
+    @ActivityCallback
+    private void handleGoogleSignInResult(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+        Intent data = result.getData();
+        Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+        try {
+            GoogleSignInAccount account = task.getResult(ApiException.class);
+            String idToken = account != null ? account.getIdToken() : null;
+            if (idToken == null || idToken.isEmpty()) {
+                call.reject("Google Sign-In did not return an ID token. Check Android OAuth client & SHA-1.");
+                return;
             }
-        );
+            JSObject res = new JSObject();
+            res.put("idToken", idToken);
+            res.put("email", account.getEmail() != null ? account.getEmail() : "");
+            res.put("displayName", account.getDisplayName() != null ? account.getDisplayName() : "");
+            call.resolve(res);
+        } catch (ApiException e) {
+            call.reject("Google Sign-In failed (code " + e.getStatusCode() + "): " + e.getMessage());
+        }
     }
 }

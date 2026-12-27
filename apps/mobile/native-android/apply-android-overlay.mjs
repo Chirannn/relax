@@ -41,14 +41,11 @@ if (!appGradle.includes('media3-exoplayer')) {
   appGradle = appGradle.replace(
     /dependencies\s*\{/,
     `dependencies {
-    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.9.24")
     implementation "androidx.media3:media3-common:1.4.1"
     implementation "androidx.media3:media3-datasource:1.4.1"
     implementation "androidx.media3:media3-exoplayer:1.4.1"
     implementation "androidx.media3:media3-session:1.4.1"
-    implementation "androidx.credentials:credentials:1.3.0"
-    implementation "androidx.credentials:credentials-play-services-auth:1.3.0"
-    implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"`,
+    implementation "com.google.android.gms:play-services-auth:21.2.0"`,
   );
 }
 if (process.env.RELAX_VERSION_CODE) {

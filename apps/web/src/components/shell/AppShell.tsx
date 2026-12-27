@@ -33,7 +33,6 @@ import { refreshActiveRoute } from '../../services/refreshManager';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { useAppShellStore } from '../../store/useAppShellStore';
-import { useAuthStore } from '../../store/useAuthStore';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FullPlayerModal } from './FullPlayerModal';
@@ -99,7 +98,6 @@ export function AppShell() {
     sourceFilter,
     setSourceFilter,
   } = useAppShellStore();
-  const { restoreSession } = useAuthStore();
 
   useEffect(() => {
     if (!logoMenuOpen) return;
@@ -119,9 +117,6 @@ export function AppShell() {
     };
   }, [logoMenuOpen]);
 
-  useEffect(() => {
-    void restoreSession();
-  }, [restoreSession]);
 
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {

@@ -112,31 +112,39 @@ export const useStartupStore = create<StartupStore>((set, get) => ({
   },
 
   onAuthSuccess: async () => {
-    set({ state: 'LOADING_PROFILE', error: null, splashVisible: false });
-    const authState = useAuthStore.getState();
-    const profileId =
-      authState.status === 'authenticated' && authState.user
-        ? authState.user.userId
-        : getOrCreateGuestId();
+    try {
+      set({ state: 'LOADING_PROFILE', error: null, splashVisible: false });
+      const authState = useAuthStore.getState();
+      const profileId =
+        authState.status === 'authenticated' && authState.user
+          ? authState.user.userId
+          : getOrCreateGuestId();
 
-    useAppShellStore.getState().setActiveProfileId(profileId);
-    set({ state: 'LOADING_PREFERENCES' });
-    await useRecommendationStore.getState().loadForProfile(
-      profileId,
-      authState.status === 'authenticated',
-    );
+      useAppShellStore.getState().setActiveProfileId(profileId);
+      set({ state: 'LOADING_PREFERENCES' });
+      await useRecommendationStore.getState().loadForProfile(
+        profileId,
+        authState.status === 'authenticated',
+      );
 
-    const rec = useRecommendationStore.getState();
-    if (!rec.onboardingCompleted) {
-      set({ state: 'ONBOARDING_REQUIRED', initialized: true });
-      return;
+      const rec = useRecommendationStore.getState();
+      if (!rec.onboardingCompleted) {
+        set({ state: 'ONBOARDING_REQUIRED', initialized: true });
+        return;
+      }
+
+      set({ state: 'PREPARING_HOME' });
+      if (rec.preferredLanguages.length > 0 || rec.favoriteArtists.length > 0) {
+        void rec.fetchPersonalizedForPreferences();
+      }
+      set({ state: 'READY', initialized: true });
+    } catch {
+      set({
+        state: 'RECOVERY_REQUIRED',
+        splashVisible: false,
+        error: 'Could not open your profile. Retry to reload your session.',
+      });
     }
-
-    set({ state: 'PREPARING_HOME' });
-    if (rec.preferredLanguages.length > 0 || rec.favoriteArtists.length > 0) {
-      void rec.fetchPersonalizedForPreferences();
-    }
-    set({ state: 'READY', initialized: true });
   },
 
   completeOnboardingTransition: async () => {

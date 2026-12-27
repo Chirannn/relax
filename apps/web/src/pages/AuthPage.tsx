@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { Badge, Button, Checkbox, Container, Divider, IconButton, Input, Panel } from '@relax/ui';
 import { streamingApiClient } from '../store/useStreamingStore';
+import { useStartupStore } from '../store/useStartupStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { isNativeGoogleAuthSupported, signInWithNativeGoogle } from '../services/nativeGoogleAuth';
 
@@ -26,6 +27,8 @@ type AuthMode = 'login' | 'forgot';
 
 export function AuthPage() {
   const navigate = useNavigate();
+  const [mode, setMode] = useState<AuthMode>('login');
+  const onAuthSuccess = useStartupStore((state) => state.onAuthSuccess);
   const {
     status,
     user,
@@ -55,7 +58,12 @@ export function AuthPage() {
         client_id: googleClientId,
         callback: (res) => {
           if (res.credential) {
-            void loginWithGoogle(res.credential, true).then(() => navigate('/settings'));
+            void loginWithGoogle(res.credential, true, true)
+              .then(() => {
+                navigate('/', { replace: true });
+                return onAuthSuccess();
+              })
+              .catch(() => { /* The auth store displays the sign-in error. */ });
           }
         },
       });
@@ -81,7 +89,7 @@ export function AuthPage() {
       script.onload = renderGoogleBtn;
       document.head.appendChild(script);
     }
-  }, [nativeGoogle, googleConfigured, googleClientId, loginWithGoogle, navigate]);
+  }, [nativeGoogle, googleConfigured, googleClientId, loginWithGoogle, navigate, onAuthSuccess, mode]);
 
   const handleNativeGoogleSignIn = async () => {
     if (!googleClientId) return;
@@ -89,14 +97,14 @@ export function AuthPage() {
     clearError();
     try {
       const idToken = await signInWithNativeGoogle(googleClientId);
-      await loginWithGoogle(idToken, true);
-      navigate('/settings');
+      await loginWithGoogle(idToken, true, true);
+      navigate('/', { replace: true });
+      await onAuthSuccess();
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Google Sign-In failed');
     }
   };
 
-  const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -219,6 +227,35 @@ export function AuthPage() {
 
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
+              <div className="pt-2 space-y-2">
+                <Divider />
+                {googleConfigLoading ? (
+                  <Button type="button" variant="outline" className="w-full" disabled>
+                    Checking Google Sign-In...
+                  </Button>
+                ) : googleConfigured && nativeGoogle ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => void handleNativeGoogleSignIn()}
+                  >
+                    Sign in with Google
+                  </Button>
+                ) : googleConfigured ? (
+                  <div ref={googleBtnRef} className="flex justify-center pt-1" />
+                ) : (
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" className="flex-1" disabled>
+                      Sign in with Google (Unavailable)
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => void checkGoogleConfig()}>
+                      Retry
+                    </Button>
+                  </div>
+                )}
+              </div>
               <div className="space-y-1.5">
                 <label htmlFor="login-email" className="text-xs font-medium text-relax-text-secondary">
                   Email address
@@ -277,35 +314,6 @@ export function AuthPage() {
                 {busy ? 'Signing in...' : 'Sign In'}
               </Button>
 
-              <div className="pt-2 space-y-2">
-                <Divider />
-                {googleConfigLoading ? (
-                  <Button type="button" variant="outline" className="w-full" disabled>
-                    Checking Google Sign-In...
-                  </Button>
-                ) : googleConfigured && nativeGoogle ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full"
-                    disabled={busy}
-                    onClick={() => void handleNativeGoogleSignIn()}
-                  >
-                    Sign in with Google
-                  </Button>
-                ) : googleConfigured ? (
-                  <div ref={googleBtnRef} className="flex justify-center pt-1" />
-                ) : (
-                  <div className="flex gap-2">
-                    <Button type="button" variant="outline" className="flex-1" disabled>
-                      Sign in with Google (Unavailable)
-                    </Button>
-                    <Button type="button" variant="ghost" onClick={() => void checkGoogleConfig()}>
-                      Retry
-                    </Button>
-                  </div>
-                )}
-              </div>
             </form>
           )}
 

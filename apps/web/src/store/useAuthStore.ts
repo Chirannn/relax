@@ -83,7 +83,7 @@ interface AuthState {
     password: string;
     rememberMe?: boolean;
   }) => Promise<AuthResponse>;
-  loginWithGoogle: (idToken: string, rememberMe?: boolean) => Promise<AuthResponse>;
+  loginWithGoogle: (idToken: string, rememberMe?: boolean, deferPreferences?: boolean) => Promise<AuthResponse>;
   dismissGuestMigration: () => void;
   logout: () => Promise<void>;
   updateProfile: (payload: {
@@ -121,7 +121,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
   const finalizeAuthenticatedSession = async (
     user: UserProfile,
     res: AuthResponse,
-    opts: { isNewAccount?: boolean } = {},
+    opts: { isNewAccount?: boolean; deferPreferences?: boolean } = {},
   ) => {
     const previousGuestId = get().pendingGuestConversionId || get().guestId || getOrCreateGuestId();
     const wasActiveGuest = get().authState === 'GUEST' || Boolean(get().pendingGuestConversionId);
@@ -168,7 +168,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     useAppShellStore.getState().setActiveProfileId(user.userId);
     usePlayerShellStore.getState().restoreForProfile(user.userId);
-    await useRecommendationStore.getState().loadForProfile(user.userId, true);
+    if (!opts.deferPreferences) {
+      await useRecommendationStore.getState().loadForProfile(user.userId, true);
+    }
 
     set({
       status: 'authenticated',
@@ -292,14 +294,22 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
         let user: UserProfile;
         try {
-          user = await streamingApiClient.getMe();
+          // Restore owns the refresh attempt. Avoid a second automatic rotation here.
+          user = await streamingApiClient.getMe(true);
         } catch (firstErr) {
-          if (isAuthHttpError(firstErr)) {
+          if (isAuthHttpError(firstErr) &&
+              (firstErr as { status?: number }).status !== 403) {
+            if (epoch !== sessionEpoch) return;
+            // A stale bearer takes precedence over the persistent HttpOnly cookie.
+            // Retry once using the cookie alone. The server still validates the session.
+            streamingApiClient.setAccessToken(null);
             set({ authState: 'REFRESHING_SESSION' });
             const refreshed = await streamingApiClient.refreshSession();
+            if (epoch !== sessionEpoch) return;
             streamingApiClient.setAccessToken(refreshed.accessToken);
             await secureSessionStorage.saveAccessToken(refreshed.accessToken);
-            user = await streamingApiClient.getMe();
+            user = await streamingApiClient.getMe(true);
+            if (epoch !== sessionEpoch) return;
             secureSessionStorage.saveMetadata({
               userId: user.userId,
               displayName: user.displayName,
@@ -358,6 +368,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
           return;
         }
 
+        if (isOfflineError && (meta || streamingApiClient.getAccessToken() ||
+            (typeof localStorage !== 'undefined' && localStorage.getItem('relax.lastAuthUserId.v1')))) {
+          throw new Error('Could not verify your session. Check your connection and retry.');
+        }
         streamingApiClient.setAccessToken(null);
         await secureSessionStorage.clearAll();
         const hadLastAuth =
@@ -418,7 +432,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     }
   },
 
-  loginWithGoogle: async (idToken, rememberMe = true) => {
+  loginWithGoogle: async (idToken, rememberMe = true, deferPreferences = false) => {
     set({ busy: true, error: null });
     try {
       const res = await streamingApiClient.loginWithGoogle({
@@ -428,7 +442,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         platform: 'web',
       });
       const user = await streamingApiClient.getMe();
-      await finalizeAuthenticatedSession(user, res, { isNewAccount: false });
+      await finalizeAuthenticatedSession(user, res, { isNewAccount: false, deferPreferences });
       return res;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Google Sign-In failed';

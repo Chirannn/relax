@@ -175,6 +175,18 @@ export class RelaxApiClient {
     init: RequestInit = {},
     retryAfterRefresh = false,
   ): Promise<T> {
+    const startupRequest = path === '/users/me' || path === '/users/me/music-preferences' ||
+      path === '/auth/refresh' || path.startsWith('/auth/google/');
+    const controller = startupRequest && !init.signal ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 15000) : undefined;
+    try {
+      return await this.sendJson<T>(path, controller ? { ...init, signal: controller.signal } : init, retryAfterRefresh);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async sendJson<T>(path: string, init: RequestInit, retryAfterRefresh: boolean): Promise<T> {
     const headers = new Headers(init.headers);
     if (init.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -481,8 +493,8 @@ export class RelaxApiClient {
     });
   }
 
-  async getMe(): Promise<UserProfile> {
-    return this.requestJson('/users/me');
+  async getMe(skipAutoRefresh = false): Promise<UserProfile> {
+    return this.requestJson('/users/me', {}, skipAutoRefresh);
   }
 
   async updateProfile(payload: {

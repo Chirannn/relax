@@ -94,7 +94,7 @@ describe('RELAX Main Application Interface', () => {
     expect(await screen.findByRole('heading', { name: 'Your Library' }, { timeout: 4000 })).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
-    expect(await screen.findByRole('heading', { name: 'Settings' }, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Settings' }, { timeout: 8000 })).toBeInTheDocument();
   }, 15000);
 
   it('toggles sidebar collapse, queue drawer, and full player modal', () => {

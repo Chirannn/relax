@@ -108,11 +108,82 @@ describe('3-Profile Complete Data Isolation, Stale Response Guard & Dynamic Arti
   it('prompts for reauthentication when a previously authenticated session expires', async () => {
     localStorage.setItem('relax.lastAuthUserId.v1', 'usr_expired_1');
     localStorage.setItem('relax.guestSessionChosen.v1', 'true');
-    vi.spyOn(streamingApiClient, 'getMe').mockRejectedValue(new Error('401 Unauthorized'));
+    const unauthorized = Object.assign(new Error('401 Unauthorized'), { status: 401 });
+    vi.spyOn(streamingApiClient, 'getMe').mockRejectedValue(unauthorized);
+    vi.spyOn(streamingApiClient, 'refreshSession').mockRejectedValue(unauthorized);
     useAuthStore.setState({ status: 'guest', user: null });
 
     await useStartupStore.getState().runStartup({ skipSplashDelay: true });
+    expect(useAuthStore.getState().authState).toBe('SESSION_EXPIRED');
+    expect(useAuthStore.getState().status).not.toBe('authenticated');
     expect(useStartupStore.getState().state).toBe('AUTHENTICATION_REQUIRED');
+  });
+
+  it('restores AUTHENTICATED when getMe returns 401 and refreshSession succeeds', async () => {
+    const unauthorized = Object.assign(new Error('401 Unauthorized'), { status: 401 });
+    vi.spyOn(streamingApiClient, 'getMe')
+      .mockRejectedValueOnce(unauthorized)
+      .mockResolvedValueOnce({
+        userId: 'usr_refreshed_1',
+        email: 'user@example.com',
+        isVerified: true,
+        displayName: 'Refreshed User',
+        visibility: 'private',
+        authProvider: 'google',
+      });
+    vi.spyOn(streamingApiClient, 'refreshSession').mockResolvedValue({
+      userId: 'usr_refreshed_1',
+      displayName: 'Refreshed User',
+      email: 'user@example.com',
+      isVerified: true,
+      sessionId: 'sess_1',
+      accessToken: 'new_access_token',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      emailDeliveryConfigured: false,
+    });
+
+    await useAuthStore.getState().restoreSession();
+    expect(useAuthStore.getState().authState).toBe('AUTHENTICATED');
+    expect(useAuthStore.getState().status).toBe('authenticated');
+    expect(useAuthStore.getState().user?.userId).toBe('usr_refreshed_1');
+  });
+
+  it('preserves eligible offline authenticated session on temporary network failure', async () => {
+    localStorage.setItem(
+      'relax.sessionMeta.v1',
+      JSON.stringify({
+        userId: 'usr_offline_1',
+        displayName: 'Offline User',
+        email: 'offline@example.com',
+        authProvider: 'google',
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      }),
+    );
+    vi.spyOn(streamingApiClient, 'getMe').mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await useAuthStore.getState().restoreSession();
+    expect(useAuthStore.getState().authState).toBe('AUTHENTICATED');
+    expect(useAuthStore.getState().offlineSessionPreserved).toBe(true);
+    expect(useAuthStore.getState().user?.userId).toBe('usr_offline_1');
+  });
+
+  it('transitions to signed-out state on explicit logout', async () => {
+    vi.spyOn(streamingApiClient, 'logout').mockResolvedValue({ loggedOut: true });
+    useAuthStore.setState({
+      status: 'authenticated',
+      authState: 'AUTHENTICATED',
+      user: {
+        userId: 'usr_out_1',
+        email: 'out@example.com',
+        isVerified: true,
+        displayName: 'Out User',
+        visibility: 'private',
+      },
+    });
+
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().authState).toBe('UNAUTHENTICATED');
   });
 
   it('discovers artists dynamically from the live catalogue and deduplicates results', async () => {

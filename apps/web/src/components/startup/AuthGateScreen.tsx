@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Disc3, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { Button, Divider, IconButton, Input, Modal, Panel } from '@relax/ui';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -17,6 +18,7 @@ export function AuthGateScreen() {
     loginWithGoogle,
     clearError,
   } = useAuthStore();
+  const navigate = useNavigate();
   const { enterAsGuest, onAuthSuccess } = useStartupStore();
 
   const [showEmailForm, setShowEmailForm] = useState(false);
@@ -41,8 +43,11 @@ export function AuthGateScreen() {
         client_id: googleClientId,
         callback: (res) => {
           if (res.credential) {
-            void loginWithGoogle(res.credential, true)
-              .then(() => onAuthSuccess())
+            void loginWithGoogle(res.credential, true, true)
+              .then(() => {
+                navigate('/', { replace: true });
+                return onAuthSuccess();
+              })
               .catch(() => {
                 // error state is surfaced by useAuthStore
               });
@@ -71,7 +76,7 @@ export function AuthGateScreen() {
       script.onload = renderGoogleBtn;
       document.head.appendChild(script);
     }
-  }, [nativeGoogle, googleConfigured, googleClientId, loginWithGoogle, onAuthSuccess]);
+  }, [nativeGoogle, googleConfigured, googleClientId, loginWithGoogle, onAuthSuccess, navigate]);
 
   const handleNativeGoogleSignIn = async () => {
     if (!googleClientId) return;
@@ -79,7 +84,8 @@ export function AuthGateScreen() {
     clearError();
     try {
       const idToken = await signInWithNativeGoogle(googleClientId);
-      await loginWithGoogle(idToken, true);
+      await loginWithGoogle(idToken, true, true);
+      navigate('/', { replace: true });
       await onAuthSuccess();
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Google Sign-In failed');

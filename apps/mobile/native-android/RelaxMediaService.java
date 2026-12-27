@@ -13,6 +13,7 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.ServiceCompat;
 import androidx.media3.common.AudioAttributes;
@@ -37,6 +38,7 @@ public class RelaxMediaService extends MediaSessionService {
     public static final String KEY_LAST_TRACK_ID = "last_track_id";
     public static final String KEY_LAST_POSITION_MS = "last_position_ms";
     public static final String KEY_LAST_UPDATED_AT = "last_updated_at";
+    private static final String TAG = "RELAX_SERVICE";
     private static final String NOTIFICATION_CHANNEL_ID = "relax_playback_channel";
 
     private MediaSession mediaSession;
@@ -61,14 +63,27 @@ public class RelaxMediaService extends MediaSessionService {
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
+                Log.i(TAG, "onIsPlayingChanged isPlaying=" + isPlaying + " itemCount=" + player.getMediaItemCount());
                 persistPlaybackSnapshot();
             }
 
             @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                Log.i(TAG, "onPlaybackStateChanged state=" + playbackState);
+            }
+
+            @Override
             public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+                Log.i(TAG, "onMediaItemTransition mediaId=" + (mediaItem != null ? mediaItem.mediaId : "none") + " reason=" + reason);
                 persistPlaybackSnapshot();
             }
+
+            @Override
+            public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                Log.e(TAG, "onPlayerError code=" + error.errorCodeName + " msg=" + error.getMessage());
+            }
         });
+        Log.i(TAG, "onCreate initialized Media3 ExoPlayer and MediaSession");
 
         ensureNotificationChannel();
 
@@ -150,14 +165,15 @@ public class RelaxMediaService extends MediaSessionService {
 
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
-        // Explicit app removal from Recents: save position, stop playback, release service & notification.
         persistPlaybackSnapshot();
-        if (player != null) {
-            player.stop();
-            player.clearMediaItems();
+        Player activePlayer = mediaSession != null ? mediaSession.getPlayer() : player;
+        if (activePlayer == null || !activePlayer.getPlayWhenReady() || activePlayer.getMediaItemCount() == 0) {
+            Log.i(TAG, "onTaskRemoved stopping idle service");
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        } else {
+            Log.i(TAG, "onTaskRemoved preserving active playback in foreground service");
         }
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-        stopSelf();
     }
 
     @Override

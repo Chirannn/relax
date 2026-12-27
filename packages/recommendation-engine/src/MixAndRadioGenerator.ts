@@ -151,7 +151,11 @@ export class MixAndRadioGenerator {
           total += 0.05 * searchSignal;
         }
 
-        const normalizedScore = weightSum > 0 ? total / weightSum : historySignal;
+        const isBackgroundCapable =
+          track.providerId !== 'youtube' && track.audioFormat !== 'youtube_iframe';
+        const backgroundBoost = isBackgroundCapable ? 0.08 : 0;
+
+        const normalizedScore = (weightSum > 0 ? total / weightSum : historySignal) + backgroundBoost;
         return { track, score: normalizedScore, explanation: item.explanation };
       })
       .filter((x): x is { track: Track; score: number; explanation: string } => x !== null)

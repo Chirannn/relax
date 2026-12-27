@@ -24,6 +24,7 @@ import {
   stopNativeBridge,
   subscribeNativePlaybackEvents,
 } from '../services/nativeAudioBridge';
+import { recordPlaybackDiagnostic } from '../services/playbackDiagnostics';
 
 const SNAPSHOT_KEY_PREFIX = 'relax.playback.snapshot.v2.';
 const SESSION_ID = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -264,9 +265,47 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     window.addEventListener('pagehide', handleSave);
     window.addEventListener('beforeunload', handleSave);
     document.addEventListener('visibilitychange', () => {
+      const active = get().currentTrack;
       if (document.visibilityState === 'hidden') {
         handleSave();
+        if (active) {
+          const engine = isYouTubeTrack(active)
+            ? 'youtube_iframe'
+            : shouldUseNativeAudio(active)
+              ? 'native_media3'
+              : 'html5_web';
+          recordPlaybackDiagnostic({
+            event: 'LIFECYCLE_HIDDEN',
+            trackId: active.id,
+            providerId: active.providerId,
+            audioFormat: active.audioFormat,
+            engine,
+            nativePluginAvailable: isNativeMobileRuntime(),
+            reason:
+              isYouTubeTrack(active) && get().isPlaying
+                ? 'YouTube embedded player requires foreground visibility'
+                : undefined,
+          });
+          if (isYouTubeTrack(active) && get().isPlaying) {
+            set({
+              statusNotice: 'YouTube playback requires RELAX in the foreground. Position saved.',
+            });
+          }
+        }
       } else if (document.visibilityState === 'visible') {
+        if (active) {
+          recordPlaybackDiagnostic({
+            event: 'LIFECYCLE_VISIBLE',
+            trackId: active.id,
+            providerId: active.providerId,
+            engine: isYouTubeTrack(active)
+              ? 'youtube_iframe'
+              : shouldUseNativeAudio(active)
+                ? 'native_media3'
+                : 'html5_web',
+            nativePluginAvailable: isNativeMobileRuntime(),
+          });
+        }
         void syncWithNativeSession();
       }
     });
@@ -460,6 +499,15 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       if (isYouTubeTrack(track)) {
         void stopNativeBridge();
         playbackController.engine.pause();
+        recordPlaybackDiagnostic({
+          event: 'PLAY_START',
+          trackId: track.id,
+          providerId: track.providerId,
+          audioFormat: track.audioFormat,
+          engine: 'youtube_iframe',
+          nativePluginAvailable: isNativeMobileRuntime(),
+          reason: 'Foreground-only YouTube embedded playback',
+        });
         const entry = playbackController.queue.playSelected(track);
         set({
           currentTrack: track,
@@ -479,6 +527,14 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       youtubePlayerBridge.stop();
       if (shouldUseNativeAudio(track)) {
         playbackController.engine.pause();
+        recordPlaybackDiagnostic({
+          event: 'PLAY_START',
+          trackId: track.id,
+          providerId: track.providerId,
+          audioFormat: track.audioFormat,
+          engine: 'native_media3',
+          nativePluginAvailable: true,
+        });
         const entry = playbackController.queue.playSelected(track);
         set({
           currentTrack: track,
@@ -494,11 +550,33 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         });
         void playWithNativeBridge(track, 0).then((ok) => {
           if (!ok) {
-            void playbackController.playTrack(track);
+            recordPlaybackDiagnostic({
+              event: 'NATIVE_FAILED',
+              trackId: track.id,
+              providerId: track.providerId,
+              audioFormat: track.audioFormat,
+              engine: 'native_media3',
+              nativePluginAvailable: true,
+              reason: 'Native Media3 play() returned false; no silent HTML5 fallback',
+            });
+            set({
+              isPlaying: false,
+              isBuffering: false,
+              status: 'error',
+              statusNotice: 'Native background playback failed to start for this track.',
+            });
           }
         });
         return;
       }
+      recordPlaybackDiagnostic({
+        event: 'PLAY_START',
+        trackId: track.id,
+        providerId: track.providerId,
+        audioFormat: track.audioFormat,
+        engine: 'html5_web',
+        nativePluginAvailable: isNativeMobileRuntime(),
+      });
       void stopNativeBridge();
       void playbackController.playTrack(track);
     },
@@ -549,6 +627,15 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       youtubePlayerBridge.stop();
       if (shouldUseNativeAudio(target)) {
         playbackController.engine.pause();
+        recordPlaybackDiagnostic({
+          event: 'PLAY_START',
+          trackId: target.id,
+          providerId: target.providerId,
+          audioFormat: target.audioFormat,
+          engine: 'native_media3',
+          nativePluginAvailable: true,
+          reason: `Collection start (${tracks.length} tracks)`,
+        });
         const entry = playbackController.queue.playCollection(tracks, startIndex);
         if (!entry) return;
         set({
@@ -565,7 +652,21 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         });
         void playQueueWithNativeBridge(tracks, startIndex, 0).then((ok) => {
           if (!ok) {
-            void playbackController.playCollection(tracks, startIndex);
+            recordPlaybackDiagnostic({
+              event: 'NATIVE_FAILED',
+              trackId: entry.track.id,
+              providerId: entry.track.providerId,
+              audioFormat: entry.track.audioFormat,
+              engine: 'native_media3',
+              nativePluginAvailable: true,
+              reason: 'Native Media3 playQueue() returned false; no silent HTML5 fallback',
+            });
+            set({
+              isPlaying: false,
+              isBuffering: false,
+              status: 'error',
+              statusNotice: 'Native background queue failed to start.',
+            });
           }
         });
         return;

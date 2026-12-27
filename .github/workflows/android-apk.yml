@@ -2,6 +2,12 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish GitHub Release'
+        required: false
+        default: 'false'
+        type: string
   push:
     branches:
       - main
@@ -101,7 +107,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: steps.build_apk.outputs.signed == 'true'
+        if: steps.build_apk.outputs.signed == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.1.${{ github.run_number }}

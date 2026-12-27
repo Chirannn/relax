@@ -3,6 +3,7 @@ package com.relax.app;
 import android.Manifest;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -10,6 +11,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -33,6 +35,7 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "RelaxAudio")
 public class RelaxAudioPlugin extends Plugin {
+    private static final String TAG = "RELAX_AUDIO";
     private static final int REQ_POST_NOTIFICATIONS = 4109;
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
@@ -41,6 +44,39 @@ public class RelaxAudioPlugin extends Plugin {
     @Override
     public void load() {
         connectController();
+    }
+
+    private void startMediaServiceForeground() {
+        try {
+            Intent intent = new Intent(getContext(), RelaxMediaService.class);
+            ContextCompat.startForegroundService(getContext(), intent);
+        } catch (Exception e) {
+            Log.w(TAG, "startForegroundService failed: " + e.getMessage());
+        }
+    }
+
+    private void withControllerReady(Runnable action, PluginCall call) {
+        mainHandler.post(() -> {
+            if (controller != null) {
+                action.run();
+                return;
+            }
+            if (controllerFuture == null) {
+                connectController();
+            }
+            if (controllerFuture == null) {
+                call.reject("MediaController unavailable");
+                return;
+            }
+            controllerFuture.addListener(() -> {
+                if (controller != null) {
+                    action.run();
+                } else {
+                    Log.e(TAG, "MediaController failed to connect");
+                    call.reject("MediaController not ready");
+                }
+            }, ContextCompat.getMainExecutor(getContext()));
+        });
     }
 
     private void connectController() {
@@ -84,10 +120,18 @@ public class RelaxAudioPlugin extends Plugin {
                     ) {
                         emitPlaybackState();
                     }
+                    @Override
+                    public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                        Log.e(TAG, "onPlayerError code=" + error.errorCodeName + " msg=" + error.getMessage());
+                        JSObject data = new JSObject();
+                        data.put("message", error.getMessage() != null ? error.getMessage() : "Native playback error");
+                        notifyListeners("playbackError", data);
+                    }
                 });
+                Log.i(TAG, "MediaController connected to RelaxMediaService");
                 emitPlaybackState();
-            } catch (Exception ignored) {
-                // Controller initialization failure handled when methods check controller == null
+            } catch (Exception e) {
+                Log.e(TAG, "connectController failed: " + e.getMessage());
             }
         }, ContextCompat.getMainExecutor(getContext()));
     }
@@ -173,18 +217,16 @@ public class RelaxAudioPlugin extends Plugin {
         long positionMs = positionMsObj != null ? positionMsObj : 0L;
 
         ensureNotificationPermissionIfNeeded();
+        startMediaServiceForeground();
+        Log.i(TAG, "play requested trackId=" + trackId);
 
-        mainHandler.post(() -> {
-            if (controller == null) {
-                call.reject("MediaController not ready");
-                return;
-            }
+        withControllerReady(() -> {
             MediaItem item = buildMediaItem(trackId, url, title, artist, album, artworkUrl);
             controller.setMediaItem(item, positionMs);
             controller.prepare();
             controller.play();
             call.resolve();
-        });
+        }, call);
     }
 
     @PluginMethod
@@ -227,17 +269,15 @@ public class RelaxAudioPlugin extends Plugin {
 
         int boundedIndex = Math.min(startIndex, mediaItems.size() - 1);
         ensureNotificationPermissionIfNeeded();
+        startMediaServiceForeground();
+        Log.i(TAG, "playQueue requested count=" + mediaItems.size() + " startIndex=" + boundedIndex);
 
-        mainHandler.post(() -> {
-            if (controller == null) {
-                call.reject("MediaController not ready");
-                return;
-            }
+        withControllerReady(() -> {
             controller.setMediaItems(mediaItems, boundedIndex, positionMs);
             controller.prepare();
             controller.play();
             call.resolve();
-        });
+        }, call);
     }
 
     @PluginMethod

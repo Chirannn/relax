@@ -122,7 +122,7 @@ public class RelaxAudioPlugin extends Plugin {
                     }
                     @Override
                     public void onPlayerError(androidx.media3.common.PlaybackException error) {
-                        Log.e(TAG, "onPlayerError code=" + error.errorCodeName + " msg=" + error.getMessage());
+                        Log.e(TAG, "onPlayerError code=" + error.getErrorCodeName() + " msg=" + error.getMessage());
                         JSObject data = new JSObject();
                         data.put("message", error.getMessage() != null ? error.getMessage() : "Native playback error");
                         notifyListeners("playbackError", data);

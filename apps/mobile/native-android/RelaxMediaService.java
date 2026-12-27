@@ -80,7 +80,7 @@ public class RelaxMediaService extends MediaSessionService {
 
             @Override
             public void onPlayerError(androidx.media3.common.PlaybackException error) {
-                Log.e(TAG, "onPlayerError code=" + error.errorCodeName + " msg=" + error.getMessage());
+                Log.e(TAG, "onPlayerError code=" + error.getErrorCodeName() + " msg=" + error.getMessage());
             }
         });
         Log.i(TAG, "onCreate initialized Media3 ExoPlayer and MediaSession");

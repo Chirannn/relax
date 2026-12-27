@@ -348,7 +348,7 @@ def extract_youtube_artists(
 
 
 COMPILATION_OR_NON_SONG_RE = re.compile(
-    r"\b(?:jukebox|non[- ]?stop|full\s*album|mashup\s*compilation|official\s*trailer|movie\s*trailer|interview|audio\s*jukebox|back\s*to\s*back\s*songs)\b",
+    r"\b(?:jukebox|non[- ]?stop|full\s*album|mashup(?:\s*compilation)?|official\s*trailer|movie\s*trailer|interview|audio\s*jukebox|back\s*to\s*back\s*songs|top\s*\d+|hit\s*songs|trending\s*.*songs|songs\s*collection|playlist|repeat\s*-\s*audio)\b",
     re.IGNORECASE,
 )
 

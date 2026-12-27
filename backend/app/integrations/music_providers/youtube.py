@@ -303,15 +303,17 @@ class YouTubeProvider(BaseMusicProvider):
         tracks: list[NormalizedTrack] = []
         for vid in video_ids:
             c_det, s_info = details_map.get(vid, ({}, {}))
-            tracks.append(
-                self._normalize_video(
-                    vid,
-                    snippets[vid],
-                    content_details=c_det,
-                    status_info=s_info,
-                    region_code=region_code,
-                )
+            normalized = self._normalize_video(
+                vid,
+                snippets[vid],
+                content_details=c_det,
+                status_info=s_info,
+                region_code=region_code,
             )
+            raw_title = str(snippets[vid].get("title") or normalized.title or "")
+            if is_compilation_or_non_song(raw_title, normalized.durationMs):
+                continue
+            tracks.append(normalized)
 
         # Prioritize official artist channels / labels while preserving relevance
         tracks.sort(

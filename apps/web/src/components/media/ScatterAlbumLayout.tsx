@@ -1,27 +1,31 @@
 import type { CSSProperties, ReactNode } from 'react';
 
 interface ScatterSlot {
-  rotateClass: string;
-  offsetClass: string;
-  overlapClass: string;
-  zClass: string;
+  rotateDeg: number;
+  translateX: number;
+  translateY: number;
+  zIndex: number;
 }
 
 const SCATTER_SLOTS: readonly ScatterSlot[] = [
-  { rotateClass: 'sm:-rotate-[2.1deg]', offsetClass: 'sm:translate-y-0', overlapClass: '', zClass: 'z-[1]' },
-  { rotateClass: 'sm:rotate-[1.7deg]', offsetClass: 'sm:translate-y-3', overlapClass: 'md:-ml-2', zClass: 'z-[2]' },
-  { rotateClass: 'sm:-rotate-[1.3deg]', offsetClass: 'sm:-translate-y-1', overlapClass: 'md:-ml-1.5', zClass: 'z-[1]' },
-  { rotateClass: 'sm:rotate-[2.2deg]', offsetClass: 'sm:translate-y-2', overlapClass: 'md:-ml-2', zClass: 'z-[3]' },
-  { rotateClass: 'sm:-rotate-[2.4deg]', offsetClass: 'sm:-translate-y-1.5', overlapClass: 'md:-ml-1.5', zClass: 'z-[2]' },
-  { rotateClass: 'sm:rotate-[1.4deg]', offsetClass: 'sm:translate-y-2.5', overlapClass: 'md:-ml-2', zClass: 'z-[1]' },
+  { rotateDeg: -5.4, translateX: -2, translateY: 0, zIndex: 2 },
+  { rotateDeg: 4.8, translateX: 4, translateY: 14, zIndex: 3 },
+  { rotateDeg: -3.2, translateX: -4, translateY: -6, zIndex: 1 },
+  { rotateDeg: 5.8, translateX: 2, translateY: 10, zIndex: 4 },
+  { rotateDeg: -5.9, translateX: -3, translateY: 16, zIndex: 2 },
+  { rotateDeg: 3.6, translateX: 5, translateY: -4, zIndex: 3 },
+  { rotateDeg: -4.1, translateX: 0, translateY: 12, zIndex: 1 },
+  { rotateDeg: 5.1, translateX: -2, translateY: 4, zIndex: 2 },
 ];
 
 function stableSlotIndex(id: string, index: number): number {
-  let hash = index;
+  let hash = 0;
   for (let i = 0; i < id.length; i++) {
     hash = (hash * 31 + id.charCodeAt(i)) % 997;
   }
-  return Math.abs(hash + index) % SCATTER_SLOTS.length;
+  const parity = index % 2;
+  const pairOffset = ((hash + Math.floor(index / 2)) % 4) * 2;
+  return (parity + pairOffset) % SCATTER_SLOTS.length;
 }
 
 export interface ScatterAlbumLayoutProps<T> {
@@ -35,26 +39,28 @@ export interface ScatterAlbumLayoutProps<T> {
 export function ScatterAlbumLayout<T>({
   items,
   getKey,
-  isActive,
   renderItem,
   className = '',
 }: ScatterAlbumLayoutProps<T>) {
   return (
     <div
-      className={`flex flex-wrap items-start justify-center sm:justify-start gap-4 sm:gap-5 px-1 py-4 overflow-visible ${className}`}
+      className={`flex flex-wrap items-start justify-center sm:justify-start gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 px-3 py-5 overflow-x-clip ${className}`}
     >
       {items.map((item, idx) => {
         const key = getKey(item);
         const slot = SCATTER_SLOTS[stableSlotIndex(key, idx)];
-        const active = isActive?.(item) ?? false;
+
+        const scatterStyle: CSSProperties = {
+          '--stagger-index': idx,
+          '--scatter-transform': `translate3d(${slot.translateX}px, ${slot.translateY}px, 0) rotate(${slot.rotateDeg}deg)`,
+          zIndex: slot.zIndex,
+        } as CSSProperties;
 
         return (
           <div
             key={key}
-            style={{ '--stagger-index': idx } as CSSProperties}
-            className={`relax-scatter-item relax-stagger-in relative w-[152px] sm:w-[178px] md:w-[188px] shrink-0 transition-transform duration-300 ease-out will-change-transform motion-reduce:transform-none motion-reduce:transition-none ${
-              active ? 'rotate-0 translate-y-0 z-20' : `${slot.rotateClass} ${slot.offsetClass} ${slot.zClass}`
-            } ${idx > 0 ? slot.overlapClass : ''} hover:rotate-0 hover:-translate-y-2 hover:scale-[1.03] hover:z-30`}
+            style={scatterStyle}
+            className="relax-scatter-item relative w-[132px] sm:w-[148px] md:w-[156px] shrink-0 transition-transform duration-300 ease-out will-change-transform motion-reduce:transition-none"
           >
             {renderItem(item, idx)}
           </div>

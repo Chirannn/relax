@@ -210,6 +210,15 @@ body {
   animation: relax-playing-glow 2.4s ease-in-out infinite;
 }
 
+.relax-scatter-item {
+  transform: var(--scatter-transform, none);
+}
+
+.relax-scatter-item:hover {
+  transform: translate3d(0, -8px, 0) scale(1.04) rotate(0deg);
+  z-index: 30 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .relax-page-enter,
   .relax-stagger-in,
@@ -221,7 +230,6 @@ body {
     animation: none !important;
   }
   .relax-scatter-item {
-    transform: none !important;
     transition: none !important;
   }
 }

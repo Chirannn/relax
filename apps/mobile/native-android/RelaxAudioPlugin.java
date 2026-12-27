@@ -241,6 +241,46 @@ public class RelaxAudioPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void appendQueue(PluginCall call) {
+        JSArray tracksArray = call.getArray("tracks");
+        if (tracksArray == null || tracksArray.length() == 0) {
+            call.resolve();
+            return;
+        }
+        List<MediaItem> mediaItems = new ArrayList<>();
+        for (int i = 0; i < tracksArray.length(); i++) {
+            JSONObject obj = tracksArray.optJSONObject(i);
+            if (obj == null) {
+                continue;
+            }
+            String url = obj.optString("url", "");
+            if (url.isEmpty()) {
+                continue;
+            }
+            mediaItems.add(
+                buildMediaItem(
+                    obj.optString("id", ""),
+                    url,
+                    obj.optString("title", "RELAX"),
+                    obj.optString("artist", ""),
+                    obj.optString("album", ""),
+                    obj.optString("artworkUrl", "")
+                )
+            );
+        }
+        if (mediaItems.isEmpty()) {
+            call.resolve();
+            return;
+        }
+        mainHandler.post(() -> {
+            if (controller != null) {
+                controller.addMediaItems(mediaItems);
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
     public void pause(PluginCall call) {
         mainHandler.post(() -> {
             if (controller != null) {

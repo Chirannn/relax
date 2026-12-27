@@ -53,6 +53,16 @@ interface RelaxAudioPluginInterface {
     startIndex: number;
     positionMs?: number;
   }): Promise<void>;
+  appendQueue?(opts: {
+    tracks: Array<{
+      id: string;
+      url: string;
+      title: string;
+      artist: string;
+      album: string;
+      artworkUrl?: string;
+    }>;
+  }): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;
   next?(): Promise<void>;
@@ -82,6 +92,11 @@ interface CapacitorWindow extends Window {
 }
 
 const cachedNativeUris = new Map<string, string>();
+let nativeQueueEpoch = 0;
+
+export function getNativeQueueEpoch(): number {
+  return nativeQueueEpoch;
+}
 
 export function isNativeMobileRuntime(): boolean {
   if (typeof window === 'undefined') return false;
@@ -138,10 +153,11 @@ export async function resolveNativePlayableUri(track: Track): Promise<string | n
 }
 
 export async function playWithNativeBridge(track: Track, positionMs = 0): Promise<boolean> {
+  const epoch = ++nativeQueueEpoch;
   const plugin = getNativeAudioPlugin();
   if (!plugin) return false;
   const playableUri = await resolveNativePlayableUri(track);
-  if (!playableUri) return false;
+  if (!playableUri || epoch !== nativeQueueEpoch) return false;
   try {
     await plugin.play({
       trackId: track.id,
@@ -158,11 +174,32 @@ export async function playWithNativeBridge(track: Track, positionMs = 0): Promis
   }
 }
 
+interface NativeQueueItemPayload {
+  id: string;
+  url: string;
+  title: string;
+  artist: string;
+  album: string;
+  artworkUrl?: string;
+}
+
+function toNativeQueueItem(track: Track, url: string): NativeQueueItemPayload {
+  return {
+    id: track.id,
+    url,
+    title: track.title,
+    artist: track.artists.map((a) => a.name).join(', '),
+    album: track.album?.title ?? '',
+    artworkUrl: track.artworkUrl ?? track.album?.artworkUrl,
+  };
+}
+
 export async function playQueueWithNativeBridge(
   tracks: Track[],
   startIndex = 0,
   positionMs = 0,
 ): Promise<boolean> {
+  const epoch = ++nativeQueueEpoch;
   const plugin = getNativeAudioPlugin();
   if (!plugin) return false;
   const target = tracks[startIndex] ?? tracks[0];
@@ -172,47 +209,105 @@ export async function playQueueWithNativeBridge(
     return playWithNativeBridge(target, positionMs);
   }
 
-  const eligible = tracks.filter(
-    (t) => t.providerId !== 'youtube' && t.audioFormat !== 'youtube_iframe' && Boolean(t.sourceUri),
-  );
-  const resolvedItems: Array<{
-    id: string;
-    url: string;
-    title: string;
-    artist: string;
-    album: string;
-    artworkUrl?: string;
-  }> = [];
+  // 1. Prioritize resolving and starting the selected track immediately
+  const targetUri = await resolveNativePlayableUri(target);
+  if (!targetUri || epoch !== nativeQueueEpoch) return false;
 
-  let resolvedStartIndex = 0;
-  for (const t of eligible) {
-    const uri = await resolveNativePlayableUri(t);
-    if (!uri) continue;
-    if (t.id === target.id) {
-      resolvedStartIndex = resolvedItems.length;
+  const upcomingEligible = tracks
+    .slice(startIndex + 1)
+    .filter(
+      (t) =>
+        t.id !== target.id &&
+        t.providerId !== 'youtube' &&
+        t.audioFormat !== 'youtube_iframe' &&
+        Boolean(t.sourceUri),
+    );
+
+  const supportsAppendQueue = typeof plugin.appendQueue === 'function';
+
+  // If all upcoming tracks are already direct/cached URIs (no blob: fetch needed), send full queue in one call
+  const allFast = upcomingEligible.every((t) => !t.sourceUri?.startsWith('blob:') || cachedNativeUris.has(t.id));
+  if (allFast) {
+    const fastItems: NativeQueueItemPayload[] = [toNativeQueueItem(target, targetUri)];
+    for (const t of upcomingEligible) {
+      const fastUri = cachedNativeUris.get(t.id) ?? t.sourceUri;
+      if (fastUri) fastItems.push(toNativeQueueItem(t, fastUri));
     }
-    resolvedItems.push({
-      id: t.id,
-      url: uri,
-      title: t.title,
-      artist: t.artists.map((a) => a.name).join(', '),
-      album: t.album?.title ?? '',
-      artworkUrl: t.artworkUrl ?? t.album?.artworkUrl,
-    });
+    try {
+      await plugin.playQueue({ tracks: fastItems, startIndex: 0, positionMs });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  if (resolvedItems.length === 0) return false;
+  // Backward-compatible fallback for older APKs without appendQueue: resolve concurrently in bounded batches and send full queue
+  if (!supportsAppendQueue) {
+    const fullItems: NativeQueueItemPayload[] = [toNativeQueueItem(target, targetUri)];
+    const BATCH_SIZE = 3;
+    for (let i = 0; i < upcomingEligible.length; i += BATCH_SIZE) {
+      if (epoch !== nativeQueueEpoch) return false;
+      const batch = upcomingEligible.slice(i, i + BATCH_SIZE);
+      const resolved = await Promise.all(
+        batch.map(async (t) => {
+          const uri = await resolveNativePlayableUri(t);
+          return uri ? toNativeQueueItem(t, uri) : null;
+        }),
+      );
+      if (epoch !== nativeQueueEpoch) return false;
+      for (const item of resolved) {
+        if (item) fullItems.push(item);
+      }
+    }
+    try {
+      await plugin.playQueue({ tracks: fullItems, startIndex: 0, positionMs });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
+  // Newer APKs with appendQueue: start selected track immediately, then prefetch & append remaining tracks in bounded batches of 3
   try {
     await plugin.playQueue({
-      tracks: resolvedItems,
-      startIndex: resolvedStartIndex,
+      tracks: [toNativeQueueItem(target, targetUri)],
+      startIndex: 0,
       positionMs,
     });
-    return true;
   } catch {
     return false;
   }
+
+  if (upcomingEligible.length > 0) {
+    void (async () => {
+      const BATCH_SIZE = 3;
+      const appendedIds = new Set<string>([target.id]);
+      for (let i = 0; i < upcomingEligible.length; i += BATCH_SIZE) {
+        if (epoch !== nativeQueueEpoch) return;
+        const batch = upcomingEligible.slice(i, i + BATCH_SIZE);
+        const resolved = await Promise.all(
+          batch.map(async (t) => {
+            try {
+              const uri = await resolveNativePlayableUri(t);
+              return uri ? toNativeQueueItem(t, uri) : null;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        if (epoch !== nativeQueueEpoch) return;
+        const validItems = resolved.filter(
+          (item): item is NativeQueueItemPayload => item !== null && !appendedIds.has(item.id),
+        );
+        for (const item of validItems) appendedIds.add(item.id);
+        if (validItems.length > 0) {
+          await plugin.appendQueue?.({ tracks: validItems }).catch(() => {});
+        }
+      }
+    })();
+  }
+
+  return true;
 }
 
 export async function pauseNativeBridge(): Promise<void> {
@@ -248,6 +343,7 @@ export async function setNativeShuffleMode(enabled: boolean): Promise<void> {
 }
 
 export async function stopNativeBridge(): Promise<void> {
+  nativeQueueEpoch += 1;
   await getNativeAudioPlugin()?.stop().catch(() => {});
 }
 

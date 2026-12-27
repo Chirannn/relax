@@ -2,11 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
-  Check,
   ChevronDown,
   Clock,
   Compass,
-  Copy,
   Disc3,
   Download,
   FolderOpen,
@@ -19,13 +17,11 @@ import {
   Radio,
   Search,
   Settings,
-  Smartphone,
   Users,
 } from 'lucide-react';
 import {
   Button,
   IconButton,
-  Modal,
   SearchInput,
 } from '@relax/ui';
 import { catalogService } from '../../services/catalogService';
@@ -37,6 +33,7 @@ import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FullPlayerModal } from './FullPlayerModal';
 import { LyricsDrawerAndModal } from '../lyrics/LyricsDrawerAndModal';
+import { DownloadAppModal } from './DownloadAppModal';
 import { YouTubeAudioHost } from '../player/YouTubeAudioHost';
 import { PlayerBar } from './PlayerBar';
 import { QueueDrawer } from './QueueDrawer';
@@ -449,66 +446,15 @@ export function AppShell() {
       <QueueDrawer />
       <LyricsDrawerAndModal />
 
-      <Modal
+      <DownloadAppModal
         open={downloadModalOpen}
         onClose={() => setDownloadModalOpen(false)}
-        title="Download RELAX App"
-        className="rounded-2xl border-white/[0.12] bg-[#0e0e0e]"
-      >
-        <div className="space-y-4">
-          <div className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-black">
-              <Smartphone className="h-5 w-5" />
-            </span>
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-white">Install on Mobile & Desktop</p>
-              <p className="text-xs text-relax-text-secondary leading-relaxed">
-                Install RELAX as a standalone monochrome app with offline shell caching and full-screen playback.
-              </p>
-            </div>
-          </div>
-
-          {isStandalone ? (
-            <div className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 py-3 text-xs font-medium text-white">
-              RELAX is already installed on this device.
-            </div>
-          ) : installPrompt ? (
-            <Button
-              variant="primary"
-              className="w-full rounded-full"
-              leftIcon={<Download className="h-4 w-4" />}
-              onClick={() => void handleInstallApp()}
-            >
-              Install RELAX Now
-            </Button>
-          ) : (
-            <div className="space-y-2 rounded-xl border border-white/[0.08] bg-black/40 p-3.5 text-xs text-relax-text-secondary">
-              <p className="font-semibold text-white">Quick Install Steps</p>
-              <p>
-                <span className="text-white font-medium">Android / Desktop (Chrome, Edge):</span> Open the browser menu (<span className="font-mono text-white">⋮</span>) and tap <span className="text-white">Install app</span> or <span className="text-white">Add to Home screen</span>.
-              </p>
-              <p>
-                <span className="text-white font-medium">iPhone / iPad (Safari):</span> Tap <span className="text-white">Share</span> and choose <span className="text-white">Add to Home Screen</span>.
-              </p>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-black/40 px-3 py-2">
-            <span className="truncate text-xs font-mono text-relax-text-muted">
-              {typeof window !== 'undefined' ? window.location.origin : ''}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="rounded-full shrink-0"
-              leftIcon={linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              onClick={() => void handleCopyAppLink()}
-            >
-              {linkCopied ? 'Copied' : 'Copy Link'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        isStandalone={isStandalone}
+        installPrompt={installPrompt}
+        onInstallPwa={handleInstallApp}
+        linkCopied={linkCopied}
+        onCopyLink={handleCopyAppLink}
+      />
     </div>
   );
 }

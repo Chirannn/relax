@@ -87,7 +87,8 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
           SHA256=$(sha256sum "../$APK_NAME" | awk '{print $1}')
-          SIGNING_SHA1=$(keytool -printcert -jarfile "../$APK_NAME" | awk -F'SHA1:' '/SHA1:/{gsub(/^[ \t]+/, "", $2); print $2; exit}')
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          SIGNING_SHA1=$("$APKSIGNER" verify --print-certs "../$APK_NAME" 2>/dev/null | awk -F'SHA-1 digest:' '/SHA-1 digest:/{gsub(/^[ \t]+/, "", $2); print toupper($2); exit}' || true)
           echo "apk_path=apps/mobile/$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "signing_sha1=$SIGNING_SHA1" >> "$GITHUB_OUTPUT"

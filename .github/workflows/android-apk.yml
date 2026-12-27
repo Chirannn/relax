@@ -78,15 +78,15 @@ jobs:
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-            cp app/build/outputs/apk/release/app-release.apk "../../$APK_NAME"
+            cp app/build/outputs/apk/release/app-release.apk "../$APK_NAME"
             rm -f app/release.keystore
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "../../$APK_NAME"
+            cp app/build/outputs/apk/debug/app-debug.apk "../$APK_NAME"
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
-          SHA256=$(sha256sum "../../$APK_NAME" | awk '{print $1}')
+          SHA256=$(sha256sum "../$APK_NAME" | awk '{print $1}')
           echo "apk_path=apps/mobile/$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 

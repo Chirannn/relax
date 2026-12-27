@@ -5,14 +5,22 @@ const mobileDir = process.cwd();
 const androidDir = path.join(mobileDir, 'android');
 const appSrcDir = path.join(androidDir, 'app', 'src', 'main');
 const pkgDir = path.join(appSrcDir, 'java', 'com', 'relax', 'app');
+const drawableDir = path.join(appSrcDir, 'res', 'drawable');
 
 fs.mkdirSync(pkgDir, { recursive: true });
+fs.mkdirSync(drawableDir, { recursive: true });
+
 for (const file of ['RelaxMediaService.java', 'RelaxAudioPlugin.java']) {
   fs.copyFileSync(
     path.join(mobileDir, 'native-android', file),
     path.join(pkgDir, file),
   );
 }
+
+fs.copyFileSync(
+  path.join(mobileDir, 'native-android', 'ic_relax_notification.xml'),
+  path.join(drawableDir, 'ic_relax_notification.xml'),
+);
 
 // 1. Add Media3 dependencies to app/build.gradle
 const appGradlePath = path.join(androidDir, 'app', 'build.gradle');
@@ -32,6 +40,7 @@ const perms = [
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'android.permission.WAKE_LOCK',
+  'android.permission.POST_NOTIFICATIONS',
 ];
 for (const perm of perms) {
   if (!manifest.includes(perm)) {
@@ -41,6 +50,13 @@ for (const perm of perms) {
     );
   }
 }
+
+// Remove stale non-existent RelaxPlaybackService entry if present
+manifest = manifest.replace(
+  /<service\s+android:name="\.RelaxPlaybackService"[\s\S]*?<\/service>\s*/g,
+  '',
+);
+
 if (!manifest.includes('RelaxMediaService')) {
   manifest = manifest.replace(
     '</application>',

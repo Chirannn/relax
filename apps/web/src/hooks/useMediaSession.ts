@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isNativeMobileRuntime } from '../services/nativeAudioBridge';
 import { usePlayerShellStore } from '../store/usePlayerShellStore';
 
 export function useMediaSession(): void {
@@ -8,10 +9,24 @@ export function useMediaSession(): void {
   const durationMs = usePlayerShellStore((s) => s.durationMs);
   const lastPosSyncRef = useRef<number>(0);
 
+  const isNativeBackedTrack =
+    isNativeMobileRuntime() &&
+    Boolean(currentTrack) &&
+    currentTrack?.providerId !== 'youtube' &&
+    currentTrack?.audioFormat !== 'youtube_iframe';
+
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     const ms = navigator.mediaSession;
+    // Native Android MediaSessionService owns the notification for native-backed tracks;
+    // keep WebView mediaSession cleared to prevent duplicate media notifications.
+    if (isNativeBackedTrack) {
+      ms.metadata = null;
+      ms.playbackState = 'none';
+      return;
+    }
+
     if (currentTrack && typeof MediaMetadata !== 'undefined') {
       const artwork = currentTrack.artworkUrl ?? currentTrack.album?.artworkUrl;
       const artworkList: MediaImage[] = artwork
@@ -34,9 +49,10 @@ export function useMediaSession(): void {
       ms.metadata = null;
     }
     ms.playbackState = isPlaying ? 'playing' : currentTrack ? 'paused' : 'none';
-  }, [currentTrack, isPlaying]);
+  }, [currentTrack, isPlaying, isNativeBackedTrack]);
 
   useEffect(() => {
+    if (isNativeBackedTrack) return;
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
     if (typeof ms.setPositionState === 'function' && currentTrack && durationMs > 0) {

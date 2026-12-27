@@ -9,6 +9,21 @@ import type {
   Track,
 } from '@relax/shared-types';
 import { youtubePlayerBridge } from '../services/youtubePlayerBridge';
+import {
+  getNativeAudioPlugin,
+  getNativeSessionState,
+  isNativeMobileRuntime,
+  pauseNativeBridge,
+  playQueueWithNativeBridge,
+  playWithNativeBridge,
+  resumeNativeBridge,
+  seekNativeBridge,
+  setNativeRepeatMode,
+  setNativeShuffleMode,
+  setNativeVolume,
+  stopNativeBridge,
+  subscribeNativePlaybackEvents,
+} from '../services/nativeAudioBridge';
 
 const SNAPSHOT_KEY_PREFIX = 'relax.playback.snapshot.v2.';
 const SESSION_ID = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -55,8 +70,18 @@ function savePlaybackSnapshot(snapshot: PersistedPlaybackSnapshot): void {
   }
 }
 
-function isYouTubeTrack(track: Track | null | undefined): track is Track {
+function isYouTubeTrack(track: Track | null | undefined): boolean {
   return Boolean(track && (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe'));
+}
+
+function shouldUseNativeAudio(track: Track | null | undefined): boolean {
+  return Boolean(
+    isNativeMobileRuntime() &&
+      track &&
+      track.providerId !== 'youtube' &&
+      track.audioFormat !== 'youtube_iframe' &&
+      track.sourceUri,
+  );
 }
 
 const sharedAdapter = new Html5AudioAdapter();
@@ -140,13 +165,105 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     }
   };
 
+  const syncWithNativeSession = async () => {
+    if (!isNativeMobileRuntime()) return;
+    const session = await getNativeSessionState();
+    if (!session) return;
+    if (session.hasActiveSession) {
+      const state = get();
+      const matchedInQueue =
+        session.trackId && state.currentTrack?.id !== session.trackId
+          ? playbackController.queue
+              .getUpcoming()
+              .find((q) => q.track.id === session.trackId)?.track ?? null
+          : null;
+      set({
+        currentTrack: matchedInQueue ?? state.currentTrack,
+        isPlaying: session.isPlaying,
+        isBuffering: session.isBuffering,
+        status: session.isBuffering ? 'buffering' : session.isPlaying ? 'playing' : 'paused',
+        positionMs: session.positionMs,
+        durationMs: session.durationMs > 0 ? session.durationMs : state.durationMs,
+        hasRecoveredSession: false,
+      });
+      persistSnapshotNow();
+    } else if (session.lastSavedTrackId && session.lastSavedPositionMs && session.lastSavedPositionMs > 0) {
+      const state = get();
+      if (state.currentTrack?.id === session.lastSavedTrackId && !state.isPlaying) {
+        set({ positionMs: session.lastSavedPositionMs });
+      }
+    }
+  };
+
   if (typeof window !== 'undefined') {
     const handleSave = () => persistSnapshotNow();
     window.addEventListener('pagehide', handleSave);
     window.addEventListener('beforeunload', handleSave);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') handleSave();
+      if (document.visibilityState === 'hidden') {
+        handleSave();
+      } else if (document.visibilityState === 'visible') {
+        void syncWithNativeSession();
+      }
     });
+    if (isNativeMobileRuntime()) {
+      subscribeNativePlaybackEvents({
+        onPlaybackState: (ev) => {
+          const state = get();
+          if (!shouldUseNativeAudio(state.currentTrack)) return;
+          set({
+            isPlaying: ev.isPlaying,
+            isBuffering: ev.isBuffering,
+            status: ev.isBuffering ? 'buffering' : ev.isPlaying ? 'playing' : 'paused',
+            positionMs: ev.positionMs,
+            durationMs: ev.durationMs > 0 ? ev.durationMs : state.durationMs,
+          });
+          maybePersistThrottled();
+        },
+        onTrackChanged: (ev) => {
+          const state = get();
+          if (!shouldUseNativeAudio(state.currentTrack)) return;
+          if (ev.trackId && ev.trackId !== state.currentTrack?.id) {
+            const nextInQueue = playbackController.queue
+              .getUpcoming()
+              .find((q) => q.track.id === ev.trackId);
+            if (nextInQueue) {
+              set({
+                currentTrack: nextInQueue.track,
+                currentQueueEntryId: nextInQueue.queueEntryId,
+                positionMs: 0,
+                durationMs: ev.durationMs > 0 ? ev.durationMs : (nextInQueue.track.durationMs ?? 0),
+              });
+            }
+          }
+          persistSnapshotNow();
+        },
+        onTrackEnded: () => {
+          const state = get();
+          if (!shouldUseNativeAudio(state.currentTrack)) return;
+          set({ isPlaying: false, status: 'paused' });
+          persistSnapshotNow();
+        },
+      });
+
+      window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        const state = get();
+        if (!state.isPlaying || !shouldUseNativeAudio(state.currentTrack)) return;
+        void getNativeAudioPlugin()
+          ?.getPosition()
+          .then((pos) => {
+            if (!shouldUseNativeAudio(get().currentTrack)) return;
+            set((cur) => ({
+              positionMs: pos.positionMs,
+              durationMs: pos.durationMs > 0 ? pos.durationMs : cur.durationMs,
+            }));
+          })
+          .catch(() => {});
+      }, 1000);
+
+      void syncWithNativeSession();
+    }
     window.addEventListener('offline', () => {
       if (get().isPlaying && get().currentTrack?.sourceType === 'stream') {
         set({ statusNotice: 'Network offline — playback may pause until connection returns.' });
@@ -161,7 +278,10 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
 
   playbackController.subscribe((pbState, upcomingQueue) => {
     const activeTrack = get()?.currentTrack;
-    if (isYouTubeTrack(activeTrack) && pbState.currentTrack?.id !== activeTrack.id) {
+    if (
+      (isYouTubeTrack(activeTrack) || shouldUseNativeAudio(activeTrack)) &&
+      pbState.currentTrack?.id !== activeTrack?.id
+    ) {
       return;
     }
     set({
@@ -274,6 +394,7 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         m.useRecommendationStore.getState().recordTrackPlay(track)
       );
       if (isYouTubeTrack(track)) {
+        void stopNativeBridge();
         playbackController.engine.pause();
         const entry = playbackController.queue.playSelected(track);
         set({
@@ -292,6 +413,29 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         return;
       }
       youtubePlayerBridge.stop();
+      if (shouldUseNativeAudio(track)) {
+        playbackController.engine.pause();
+        const entry = playbackController.queue.playSelected(track);
+        set({
+          currentTrack: track,
+          currentQueueEntryId: entry.queueEntryId,
+          queue: playbackController.queue.getUpcoming(),
+          status: 'buffering',
+          isPlaying: true,
+          isBuffering: true,
+          positionMs: 0,
+          durationMs: track.durationMs ?? 0,
+          error: null,
+          statusNotice: null,
+        });
+        void playWithNativeBridge(track, 0).then((ok) => {
+          if (!ok) {
+            void playbackController.playTrack(track);
+          }
+        });
+        return;
+      }
+      void stopNativeBridge();
       void playbackController.playTrack(track);
     },
 
@@ -302,6 +446,7 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         m.useRecommendationStore.getState().recordTrackPlay(target)
       );
       if (isYouTubeTrack(target)) {
+        void stopNativeBridge();
         playbackController.engine.pause();
         const entry = playbackController.queue.playCollection(tracks, startIndex);
         if (!entry) return;
@@ -321,6 +466,30 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         return;
       }
       youtubePlayerBridge.stop();
+      if (shouldUseNativeAudio(target)) {
+        playbackController.engine.pause();
+        const entry = playbackController.queue.playCollection(tracks, startIndex);
+        if (!entry) return;
+        set({
+          currentTrack: entry.track,
+          currentQueueEntryId: entry.queueEntryId,
+          queue: playbackController.queue.getUpcoming(),
+          status: 'buffering',
+          isPlaying: true,
+          isBuffering: true,
+          positionMs: 0,
+          durationMs: entry.track.durationMs ?? 0,
+          error: null,
+          statusNotice: null,
+        });
+        void playQueueWithNativeBridge(tracks, startIndex, 0).then((ok) => {
+          if (!ok) {
+            void playbackController.playCollection(tracks, startIndex);
+          }
+        });
+        return;
+      }
+      void stopNativeBridge();
       void playbackController.playCollection(tracks, startIndex);
     },
 
@@ -368,6 +537,24 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         }
         return;
       }
+      if (shouldUseNativeAudio(current)) {
+        if (get().isPlaying) {
+          void pauseNativeBridge();
+          set({ isPlaying: false, status: 'paused' });
+          persistSnapshotNow();
+        } else {
+          set({ hasRecoveredSession: false, isPlaying: true, status: 'playing' });
+          void getNativeSessionState().then((session) => {
+            if (session?.hasActiveSession && session.trackId === current.id) {
+              void resumeNativeBridge();
+            } else {
+              void playWithNativeBridge(current, get().positionMs);
+            }
+          });
+          persistSnapshotNow();
+        }
+        return;
+      }
       set({ hasRecoveredSession: false });
       void playbackController.togglePlayPause();
       persistSnapshotNow();
@@ -385,6 +572,23 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
           youtubePlayerBridge.play();
           set({ isPlaying: true, status: 'playing' });
         }
+        return;
+      }
+      if (shouldUseNativeAudio(current)) {
+        void getNativeSessionState().then((session) => {
+          if (session?.hasActiveSession && session.trackId === current.id) {
+            set({
+              isPlaying: true,
+              status: 'playing',
+              positionMs: session.positionMs,
+              durationMs: session.durationMs > 0 ? session.durationMs : get().durationMs,
+            });
+            void resumeNativeBridge();
+          } else {
+            set({ isPlaying: true, isBuffering: true, status: 'buffering' });
+            void playWithNativeBridge(current, get().positionMs);
+          }
+        });
         return;
       }
       void playbackController.playTrack(current).then(() => {
@@ -417,10 +621,92 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         }
         return;
       }
+      if (shouldUseNativeAudio(get().currentTrack) || shouldUseNativeAudio(playbackController.queue.getUpcoming()[0]?.track)) {
+        const nextEntry = playbackController.queue.advance(true);
+        if (!nextEntry) return;
+        if (isYouTubeTrack(nextEntry.track)) {
+          void stopNativeBridge();
+          playbackController.engine.pause();
+          set({
+            currentTrack: nextEntry.track,
+            currentQueueEntryId: nextEntry.queueEntryId,
+            queue: playbackController.queue.getUpcoming(),
+            status: 'buffering',
+            isPlaying: true,
+            isBuffering: true,
+            positionMs: 0,
+            durationMs: nextEntry.track.durationMs ?? 0,
+            error: null,
+          });
+          void youtubePlayerBridge.loadAndPlay(nextEntry.track, get().volume, get().isMuted);
+        } else if (shouldUseNativeAudio(nextEntry.track)) {
+          set({
+            currentTrack: nextEntry.track,
+            currentQueueEntryId: nextEntry.queueEntryId,
+            queue: playbackController.queue.getUpcoming(),
+            status: 'buffering',
+            isPlaying: true,
+            isBuffering: true,
+            positionMs: 0,
+            durationMs: nextEntry.track.durationMs ?? 0,
+            error: null,
+          });
+          void playWithNativeBridge(nextEntry.track, 0);
+        } else {
+          void stopNativeBridge();
+          void playbackController.playTrack(nextEntry.track);
+        }
+        return;
+      }
       void playbackController.next();
     },
 
     previousTrack: () => {
+      if (shouldUseNativeAudio(get().currentTrack)) {
+        if (get().positionMs > 3000) {
+          void seekNativeBridge(0);
+          set({ positionMs: 0 });
+          return;
+        }
+        const prevEntry = playbackController.queue.previous();
+        if (!prevEntry) {
+          void seekNativeBridge(0);
+          set({ positionMs: 0 });
+          return;
+        }
+        if (isYouTubeTrack(prevEntry.track)) {
+          void stopNativeBridge();
+          set({
+            currentTrack: prevEntry.track,
+            currentQueueEntryId: prevEntry.queueEntryId,
+            queue: playbackController.queue.getUpcoming(),
+            status: 'buffering',
+            isPlaying: true,
+            isBuffering: true,
+            positionMs: 0,
+            durationMs: prevEntry.track.durationMs ?? 0,
+            error: null,
+          });
+          void youtubePlayerBridge.loadAndPlay(prevEntry.track, get().volume, get().isMuted);
+        } else if (shouldUseNativeAudio(prevEntry.track)) {
+          set({
+            currentTrack: prevEntry.track,
+            currentQueueEntryId: prevEntry.queueEntryId,
+            queue: playbackController.queue.getUpcoming(),
+            status: 'buffering',
+            isPlaying: true,
+            isBuffering: true,
+            positionMs: 0,
+            durationMs: prevEntry.track.durationMs ?? 0,
+            error: null,
+          });
+          void playWithNativeBridge(prevEntry.track, 0);
+        } else {
+          void stopNativeBridge();
+          void playbackController.playTrack(prevEntry.track);
+        }
+        return;
+      }
       if (isYouTubeTrack(get().currentTrack)) {
         if (get().positionMs > 3000) {
           youtubePlayerBridge.seekToMs(0);
@@ -461,12 +747,22 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         set({ positionMs });
         return;
       }
+      if (shouldUseNativeAudio(get().currentTrack)) {
+        void seekNativeBridge(positionMs);
+        set({ positionMs });
+        return;
+      }
       playbackController.seek(positionMs);
     },
 
     setVolume: (volume) => {
       playbackController.setVolume(volume);
       youtubePlayerBridge.setVolume(volume, get().isMuted);
+      if (shouldUseNativeAudio(get().currentTrack)) {
+        void setNativeVolume(get().isMuted ? 0 : volume);
+        set({ volume });
+        return;
+      }
       if (isYouTubeTrack(get().currentTrack)) {
         set({ volume });
       }
@@ -476,17 +772,29 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       const nextMuted = !get().isMuted;
       playbackController.toggleMute();
       youtubePlayerBridge.setVolume(get().volume, nextMuted);
+      if (shouldUseNativeAudio(get().currentTrack)) {
+        void setNativeVolume(nextMuted ? 0 : get().volume);
+        set({ isMuted: nextMuted });
+        return;
+      }
       if (isYouTubeTrack(get().currentTrack)) {
         set({ isMuted: nextMuted });
       }
     },
 
     toggleShuffle: () => {
-      playbackController.setShuffle(!get().shuffle);
+      const nextShuffle = !get().shuffle;
+      playbackController.setShuffle(nextShuffle);
+      if (isNativeMobileRuntime()) {
+        void setNativeShuffleMode(nextShuffle);
+      }
     },
 
     cycleRepeat: () => {
       playbackController.cycleRepeatMode();
+      if (isNativeMobileRuntime()) {
+        void setNativeRepeatMode(playbackController.getState().repeatMode);
+      }
     },
 
     setFullPlayerOpen: (open) => set({ isFullPlayerOpen: open }),
@@ -498,6 +806,7 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         localStorage.setItem('relax.activeProfileId.v1', profileId);
       }
       youtubePlayerBridge.stop();
+      void stopNativeBridge();
       playbackController.engine.pause();
       const snap = loadPlaybackSnapshot(profileId);
       if (snap?.track) {

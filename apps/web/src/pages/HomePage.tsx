@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { EyeOff, Play, Radio, RefreshCw, Shuffle } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
-import { ScatterAlbumLayout } from '../components/media/ScatterAlbumLayout';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { composeHomeSections } from '../services/homeCompositionService';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
@@ -21,7 +20,7 @@ export function HomePage() {
   const { homeSections, homeLoading, homeError, activeRadioLabel, loadHomeDiscovery, startRadio, exitRadio, hideTrack } =
     useDiscoveryStore();
   const { tracks: localTracks, init: initLocal } = useLocalMusicStore();
-  const { currentTrack, isPlaying, playCollection } = usePlayerShellStore();
+  const { currentTrack, isPlaying, playCollection, playShuffledMix } = usePlayerShellStore();
   const {
     dailyMixes,
     madeForYou,
@@ -273,32 +272,62 @@ export function HomePage() {
           )
         )}
 
-        {dailyMixes.length > 0 && (
-          <Section title="Daily Mixes">
-            <ScatterAlbumLayout
-              items={dailyMixes}
-              getKey={(mix) => mix.id}
-              renderItem={(mix) => (
-                <Panel className="space-y-2 flex flex-col justify-between h-full">
-                  <div>
-                    <h3 className="text-sm font-semibold text-relax-text truncate">{mix.title}</h3>
-                    <p className="text-xs text-relax-text-secondary mt-1 line-clamp-2">{mix.subtitle}</p>
+        {dailyMixes.length > 0 && (() => {
+          const dailyMix = dailyMixes[0];
+          const artworks = dailyMix.tracks
+            .map((t) => t.artworkUrl ?? t.album?.artworkUrl)
+            .filter((u): u is string => Boolean(u))
+            .slice(0, 4);
+          return (
+            <Section title="Daily Mix">
+              <Panel className="border-white/[0.12] bg-[#0B0B0B] p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="grid grid-cols-2 grid-rows-2 w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg overflow-hidden border border-white/15 bg-black">
+                      {artworks.length > 0 ? (
+                        [0, 1, 2, 3].map((idx) => {
+                          const src = artworks[idx % artworks.length];
+                          return (
+                            <img
+                              key={idx}
+                              src={src}
+                              alt=""
+                              className="w-full h-full object-cover grayscale contrast-125"
+                            />
+                          );
+                        })
+                      ) : (
+                        <div className="col-span-2 row-span-2 flex items-center justify-center text-white/60">
+                          <Shuffle className="h-6 w-6" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-base sm:text-lg font-semibold text-relax-text truncate">
+                        Daily Mix
+                      </h3>
+                      <p className="text-xs sm:text-sm text-relax-text-secondary">
+                        Made for you
+                      </p>
+                      <p className="text-xs text-relax-text-muted mt-1">
+                        {dailyMix.tracks.length} {dailyMix.tracks.length === 1 ? 'track' : 'tracks'}
+                      </p>
+                    </div>
                   </div>
-                  <div className="pt-2 flex items-center justify-between gap-2">
-                    <span className="text-xs text-relax-text-muted">{mix.tracks.length} tracks</span>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => playCollection(mix.tracks, 0)}
-                    >
-                      Play Mix
-                    </Button>
-                  </div>
-                </Panel>
-              )}
-            />
-          </Section>
-        )}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="shrink-0 rounded-full gap-2 self-start sm:self-center"
+                    onClick={() => playShuffledMix(dailyMix.tracks)}
+                  >
+                    <Shuffle className="h-4 w-4" aria-hidden="true" />
+                    Play Mix
+                  </Button>
+                </div>
+              </Panel>
+            </Section>
+          );
+        })()}
       </Stack>
     </Container>
   );

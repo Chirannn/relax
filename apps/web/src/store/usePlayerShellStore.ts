@@ -110,6 +110,7 @@ export interface PlayerShellStore {
 
   selectTrack: (track: Track) => void;
   playCollection: (tracks: Track[], startIndex?: number) => void;
+  playShuffledMix: (tracks: Track[]) => void;
   enqueueTrack: (track: Track) => void;
   playNextTrack: (track: Track) => void;
   removeFromQueue: (queueEntryId: string) => void;
@@ -133,6 +134,69 @@ export interface PlayerShellStore {
 
 const initialState = playbackController.getState();
 const initialSnapshot = loadPlaybackSnapshot();
+
+let lastMixStartTrackId: string | null = null;
+
+export function buildIntelligentMixQueue(
+  tracks: Track[],
+  currentTrackId: string | null,
+  previousStartTrackId: string | null,
+): Track[] {
+  const seen = new Set<string>();
+  const playable: Track[] = [];
+  for (const t of tracks) {
+    if (!t.isPlayable) continue;
+    const key = t.providerTrackId ? `${t.providerId ?? ''}:${t.providerTrackId}` : t.id;
+    if (seen.has(t.id) || seen.has(key)) continue;
+    seen.add(t.id);
+    seen.add(key);
+    playable.push(t);
+  }
+  if (playable.length <= 1) return playable;
+
+  // Unbiased Fisher-Yates shuffle on a copy
+  const shuffled = [...playable];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  // Avoid starting with the currently playing track or previous mix start track when alternatives exist
+  const avoidSet = new Set<string>();
+  if (currentTrackId) avoidSet.add(currentTrackId);
+  if (previousStartTrackId) avoidSet.add(previousStartTrackId);
+
+  if (avoidSet.has(shuffled[0].id)) {
+    const altIndices: number[] = [];
+    for (let i = 1; i < shuffled.length; i++) {
+      if (!avoidSet.has(shuffled[i].id)) altIndices.push(i);
+    }
+    if (altIndices.length > 0) {
+      const swapIdx = altIndices[Math.floor(Math.random() * altIndices.length)];
+      [shuffled[0], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[0]];
+    } else if (previousStartTrackId && shuffled[0].id === previousStartTrackId && shuffled.length > 1) {
+      const swapIdx = 1 + Math.floor(Math.random() * (shuffled.length - 1));
+      [shuffled[0], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[0]];
+    }
+  }
+
+  // Lightly separate back-to-back identical primary artists when possible without dropping any track
+  for (let i = 1; i < shuffled.length - 1; i++) {
+    const prevArtist = shuffled[i - 1]?.artists[0]?.name.toLowerCase();
+    const curArtist = shuffled[i]?.artists[0]?.name.toLowerCase();
+    if (prevArtist && curArtist && prevArtist === curArtist) {
+      for (let k = i + 1; k < shuffled.length; k++) {
+        const candidateArtist = shuffled[k]?.artists[0]?.name.toLowerCase();
+        if (candidateArtist !== prevArtist) {
+          [shuffled[i], shuffled[k]] = [shuffled[k], shuffled[i]];
+          break;
+        }
+      }
+    }
+  }
+
+  return shuffled;
+}
 
 export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
   let lastSavedAt = 0;
@@ -437,6 +501,23 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       }
       void stopNativeBridge();
       void playbackController.playTrack(track);
+    },
+
+    playShuffledMix: (tracks) => {
+      const state = get();
+      const shuffled = buildIntelligentMixQueue(tracks, state.currentTrack?.id ?? null, lastMixStartTrackId);
+      if (shuffled.length === 0) {
+        set({ statusNotice: 'No playable tracks are currently available in Daily Mix.' });
+        return;
+      }
+      lastMixStartTrackId = shuffled[0].id;
+      if (state.repeatMode === 'one') {
+        playbackController.queue.setRepeatMode('off');
+        if (isNativeMobileRuntime()) {
+          void setNativeRepeatMode('off');
+        }
+      }
+      get().playCollection(shuffled, 0);
     },
 
     playCollection: (tracks, startIndex = 0) => {

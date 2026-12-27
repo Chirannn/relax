@@ -380,6 +380,13 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       profile,
       recentIds,
       localPool.length > 0,
+      {
+        preferredLanguages: get().preferredLanguages,
+        favoriteArtists: get().favoriteArtists,
+        preferredGenres: get().preferredGenres,
+        strictLanguageFiltering: get().strictLanguageFiltering,
+        targetSize: 50,
+      },
     );
 
     set({ madeForYou, weeklyDiscovery, dailyMixes });

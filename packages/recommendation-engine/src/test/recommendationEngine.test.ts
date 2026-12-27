@@ -91,7 +91,9 @@ describe('Phase 13 Intelligent Recommendation Engine', () => {
     ];
 
     const mixes = gen.generateDailyMixes(pool, profile, new Set(), true);
-    expect(mixes.length).toBeGreaterThanOrEqual(2);
+    expect(mixes).toHaveLength(1);
+    expect(mixes[0].title).toBe('Daily Mix');
+    expect(mixes[0].subtitle).toBe('Made for you');
     expect(mixes[0].isOfflineCapable).toBe(true);
 
     const similar = gen.generateSimilarTracks(pool[0], pool, profile, 2);

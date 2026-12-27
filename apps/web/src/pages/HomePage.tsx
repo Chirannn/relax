@@ -1,22 +1,70 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { EyeOff, Play, Radio, RefreshCw, Shuffle } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { composeHomeSections } from '../services/homeCompositionService';
+import { useAuthStore } from '../store/useAuthStore';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
 import { playbackController, usePlayerShellStore } from '../store/usePlayerShellStore';
 import { useRecommendationStore } from '../store/useRecommendationStore';
 
-function getGreeting(): string {
-  const hour = new Date().getHours();
+export function getGreeting(date = new Date()): string {
+  const hour = date.getHours();
   if (hour < 12) return 'Good morning';
   if (hour < 18) return 'Good afternoon';
   return 'Good evening';
 }
 
+export function extractFirstName(displayName: string | null | undefined): string | null {
+  const trimmed = (displayName ?? '').trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'null' || lower === 'undefined' || lower === 'guest') return null;
+  if (trimmed.includes('@') || /^(usr|guest)[_-]/i.test(trimmed)) return null;
+  const first = trimmed.split(/\s+/)[0]?.trim() ?? '';
+  if (!first || first.includes('@') || /^(usr|guest)[_-]/i.test(first)) return null;
+  return first;
+}
+
+export function formatPersonalizedGreeting(
+  authStatus: string,
+  displayName: string | null | undefined,
+  date = new Date(),
+): string {
+  const base = getGreeting(date);
+  if (authStatus !== 'authenticated') return base;
+  const firstName = extractFirstName(displayName);
+  return firstName ? `${base}, ${firstName}` : base;
+}
+
 export function HomePage() {
+  const authStatus = useAuthStore((s) => s.status);
+  const authDisplayName = useAuthStore((s) => s.user?.displayName);
+  const [timeGreeting, setTimeGreeting] = useState(() => getGreeting());
+
+  useEffect(() => {
+    const refreshGreeting = () => {
+      const next = getGreeting();
+      setTimeGreeting((prev) => (prev === next ? prev : next));
+    };
+    const timer = window.setInterval(refreshGreeting, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshGreeting();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', refreshGreeting);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refreshGreeting);
+    };
+  }, []);
+
+  const firstName = authStatus === 'authenticated' ? extractFirstName(authDisplayName) : null;
+  const greetingText = firstName ? `${timeGreeting}, ${firstName}` : timeGreeting;
+
   const { homeSections, homeLoading, homeError, activeRadioLabel, loadHomeDiscovery, startRadio, exitRadio, hideTrack } =
     useDiscoveryStore();
   const { tracks: localTracks, init: initLocal } = useLocalMusicStore();
@@ -76,12 +124,12 @@ export function HomePage() {
     <Container>
       <Stack gap="lg">
         <header className="relax-vinyl-grooves relative overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0a0a0a] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-relax-text-muted">
               RELAX — Music. Without distractions.
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-relax-text">
-              {getGreeting()}
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-relax-text break-words">
+              {greetingText}
             </h1>
             {(preferredLanguages.length > 0 || favoriteArtists.length > 0) && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">

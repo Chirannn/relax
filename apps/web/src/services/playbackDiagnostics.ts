@@ -9,7 +9,9 @@ export interface PlaybackDiagnosticEntry {
     | 'LIFECYCLE_VISIBLE'
     | 'FOCUS_CHANGE'
     | 'INTERRUPTION'
-    | 'NATIVE_RECONNECTED';
+    | 'NATIVE_RECONNECTED'
+    | 'PERMISSION_CHECK'
+    | 'BACKGROUND_TEST';
   trackId?: string;
   providerId?: string;
   audioFormat?: string;

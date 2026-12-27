@@ -1,6 +1,8 @@
 package com.relax.app;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -10,10 +12,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
@@ -22,10 +27,13 @@ import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,9 +41,15 @@ import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "RelaxAudio")
+@CapacitorPlugin(
+    name = "RelaxAudio",
+    permissions = {
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+    }
+)
 public class RelaxAudioPlugin extends Plugin {
     private static final String TAG = "RELAX_AUDIO";
+    private static final String NOTIFICATION_CHANNEL_ID = "relax_playback_channel";
     private static final int REQ_POST_NOTIFICATIONS = 4109;
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
@@ -190,15 +204,222 @@ public class RelaxAudioPlugin extends Plugin {
         }
     }
 
+    private boolean isChannelEnabled(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        }
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        }
+        NotificationChannel channel = nm.getNotificationChannel(NOTIFICATION_CHANNEL_ID);
+        if (channel == null) {
+            return NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        }
+        return channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private int getChannelImportance(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return -1;
+        }
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return -1;
+        }
+        NotificationChannel channel = nm.getNotificationChannel(NOTIFICATION_CHANNEL_ID);
+        return channel != null ? channel.getImportance() : -1;
+    }
+
+    private boolean isIgnoringBatteryOptimizationsInternal(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+    }
+
+    private boolean launchIntentSafely(Intent intent) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (getActivity() != null) {
+                getActivity().startActivity(intent);
+            } else {
+                getContext().startActivity(intent);
+            }
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to open settings intent", e);
+            return false;
+        }
+    }
+
+    private boolean openAppDetailsSettingsIntent() {
+        Context ctx = getContext();
+        Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        fallback.setData(Uri.fromParts("package", ctx.getPackageName(), null));
+        return launchIntentSafely(fallback);
+    }
+
+    private boolean openNotificationSettingsIntent(boolean channelOnly) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (channelOnly && getChannelImportance(ctx) != -1) {
+                Intent channelIntent = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+                channelIntent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                channelIntent.putExtra(Settings.EXTRA_CHANNEL_ID, NOTIFICATION_CHANNEL_ID);
+                if (launchIntentSafely(channelIntent)) {
+                    return true;
+                }
+            }
+            Intent appNotifIntent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            appNotifIntent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+            if (launchIntentSafely(appNotifIntent)) {
+                return true;
+            }
+        }
+        return openAppDetailsSettingsIntent();
+    }
+
+    private JSObject buildCapabilitiesObject() {
+        Context ctx = getContext();
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "";
+        String brand = Build.BRAND != null ? Build.BRAND : "";
+        boolean isVivo = manufacturer.toLowerCase().contains("vivo")
+            || brand.toLowerCase().contains("vivo")
+            || brand.toLowerCase().contains("iqoo");
+        boolean notificationsEnabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        boolean channelEnabled = isChannelEnabled(ctx);
+        JSObject res = new JSObject();
+        res.put("sdkInt", Build.VERSION.SDK_INT);
+        res.put("manufacturer", manufacturer);
+        res.put("brand", brand);
+        res.put("model", Build.MODEL != null ? Build.MODEL : "");
+        res.put("isVivo", isVivo);
+        res.put("notificationsEnabled", notificationsEnabled);
+        res.put("channelEnabled", channelEnabled);
+        res.put("channelImportance", getChannelImportance(ctx));
+        res.put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizationsInternal(ctx));
+        res.put("serviceRunning", RelaxMediaService.isServiceRunning());
+        res.put("controllerReady", controller != null);
+        return res;
+    }
+
     @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
-        ensureNotificationPermissionIfNeeded();
-        boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-            || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED;
-        JSObject res = new JSObject();
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED
+            ) {
+                JSObject res = buildCapabilitiesObject();
+                res.put("granted", true);
+                res.put("status", "granted");
+                call.resolve(res);
+                return;
+            }
+            requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+            return;
+        }
+
+        boolean notificationsEnabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        boolean channelEnabled = isChannelEnabled(ctx);
+        boolean granted = notificationsEnabled && channelEnabled;
+        boolean openSettingsIfDisabled = call.getBoolean("openSettingsIfDisabled", true);
+        boolean openedSettings = false;
+        if (!granted && openSettingsIfDisabled) {
+            openedSettings = openNotificationSettingsIntent(!channelEnabled && notificationsEnabled);
+        }
+        JSObject res = buildCapabilitiesObject();
         res.put("granted", granted);
+        res.put("status", granted ? "granted" : "denied");
+        res.put("openedSettings", openedSettings);
         call.resolve(res);
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        if (call == null) {
+            return;
+        }
+        Context ctx = getContext();
+        boolean runtimeGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+            || getPermissionState("notifications") == PermissionState.GRANTED
+            || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean notificationsEnabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        boolean channelEnabled = isChannelEnabled(ctx);
+        boolean granted = runtimeGranted && notificationsEnabled && channelEnabled;
+
+        String status;
+        if (granted) {
+            status = "granted";
+        } else if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && getActivity() != null
+            && !ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            status = "permanently_denied";
+        } else {
+            status = "denied";
+        }
+
+        JSObject res = buildCapabilitiesObject();
+        res.put("granted", granted);
+        res.put("status", status);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void getBackgroundCapabilities(PluginCall call) {
+        call.resolve(buildCapabilitiesObject());
+    }
+
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        boolean channelOnly = call.getBoolean("channelOnly", false);
+        boolean opened = openNotificationSettingsIntent(channelOnly);
+        JSObject res = new JSObject();
+        res.put("opened", opened);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void openBatteryOptimizationSettings(PluginCall call) {
+        boolean opened = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            opened = launchIntentSafely(intent);
+        }
+        if (!opened) {
+            opened = openAppDetailsSettingsIntent();
+        }
+        JSObject res = new JSObject();
+        res.put("opened", opened);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        boolean opened = openAppDetailsSettingsIntent();
+        JSObject res = new JSObject();
+        res.put("opened", opened);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void testBackgroundPlayback(PluginCall call) {
+        startMediaServiceForeground();
+        withControllerReady(
+            () -> {
+                JSObject res = buildCapabilitiesObject();
+                res.put("ok", controller != null);
+                res.put("isPlaying", controller != null && controller.isPlaying());
+                call.resolve(res);
+            },
+            call
+        );
     }
 
     @PluginMethod

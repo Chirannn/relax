@@ -40,14 +40,20 @@ public class RelaxMediaService extends MediaSessionService {
     public static final String KEY_LAST_UPDATED_AT = "last_updated_at";
     private static final String TAG = "RELAX_SERVICE";
     private static final String NOTIFICATION_CHANNEL_ID = "relax_playback_channel";
+    private static volatile boolean serviceRunning = false;
 
     private MediaSession mediaSession;
     private ExoPlayer player;
     private final ExecutorService bitmapExecutor = Executors.newSingleThreadExecutor();
 
+    public static boolean isServiceRunning() {
+        return serviceRunning;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        serviceRunning = true;
 
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -178,6 +184,7 @@ public class RelaxMediaService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
+        serviceRunning = false;
         persistPlaybackSnapshot();
         if (mediaSession != null) {
             mediaSession.release();

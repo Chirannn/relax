@@ -13,6 +13,7 @@ import {
 } from '../components/settings/AccountSettingsSection';
 import { AppUpdatesSection } from '../components/settings/AppUpdatesSection';
 import { AudioSettingsSection } from '../components/audio/AudioSettingsSection';
+import { BackgroundPlaybackSection } from '../components/settings/BackgroundPlaybackSection';
 import { usePlatformStore } from '../store/usePlatformStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
 
@@ -218,7 +219,12 @@ export function SettingsPage() {
 
                 {sec.id === 'privacy' && <PrivacySettingsSection />}
 
-                {sec.id === 'playback' && <AudioSettingsSection />}
+                {sec.id === 'playback' && (
+                  <>
+                    <AudioSettingsSection />
+                    <BackgroundPlaybackSection />
+                  </>
+                )}
 
                 {sec.id === 'advanced' && (
                   <>

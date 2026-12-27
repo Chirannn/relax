@@ -31,6 +31,26 @@ interface PluginListenerHandle {
   remove: () => Promise<void>;
 }
 
+export interface NativeBackgroundCapabilities {
+  sdkInt: number;
+  manufacturer: string;
+  brand: string;
+  model: string;
+  isVivo: boolean;
+  notificationsEnabled: boolean;
+  channelEnabled: boolean;
+  channelImportance: number;
+  ignoringBatteryOptimizations: boolean;
+  serviceRunning: boolean;
+  controllerReady: boolean;
+}
+
+export interface NativeNotificationPermissionResult extends NativeBackgroundCapabilities {
+  granted: boolean;
+  status: 'granted' | 'denied' | 'permanently_denied';
+  openedSettings?: boolean;
+}
+
 interface RelaxAudioPluginInterface {
   play(opts: {
     trackId?: string;
@@ -75,6 +95,16 @@ interface RelaxAudioPluginInterface {
   getPosition(): Promise<{ positionMs: number; durationMs: number; isPlaying: boolean }>;
   getSessionState?(): Promise<NativeSessionState>;
   cacheAudioData?(opts: { fileName: string; base64Data: string }): Promise<{ uri: string }>;
+  requestNotificationPermission?(opts?: {
+    openSettingsIfDisabled?: boolean;
+  }): Promise<NativeNotificationPermissionResult>;
+  getBackgroundCapabilities?(): Promise<NativeBackgroundCapabilities>;
+  openNotificationSettings?(opts?: { channelOnly?: boolean }): Promise<{ opened: boolean }>;
+  openBatteryOptimizationSettings?(): Promise<{ opened: boolean }>;
+  openAppSettings?(): Promise<{ opened: boolean }>;
+  testBackgroundPlayback?(): Promise<
+    NativeBackgroundCapabilities & { ok: boolean; isPlaying: boolean }
+  >;
   addListener?(
     eventName: string,
     listenerFunc: (data: unknown) => void,

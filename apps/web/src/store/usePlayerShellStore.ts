@@ -390,9 +390,9 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     playbackSpeed: initialSnapshot?.playbackSpeed ?? 1,
 
     selectTrack: (track) => {
-      void import('./useRecommendationStore').then((m) =>
-        m.useRecommendationStore.getState().recordTrackPlay(track)
-      );
+      void import('./useRecommendationStore')
+        .then((m) => m?.useRecommendationStore?.getState?.().recordTrackPlay(track))
+        .catch(() => {});
       if (isYouTubeTrack(track)) {
         void stopNativeBridge();
         playbackController.engine.pause();
@@ -442,9 +442,9 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     playCollection: (tracks, startIndex = 0) => {
       const target = tracks[startIndex] ?? tracks[0];
       if (!target) return;
-      void import('./useRecommendationStore').then((m) =>
-        m.useRecommendationStore.getState().recordTrackPlay(target)
-      );
+      void import('./useRecommendationStore')
+        .then((m) => m?.useRecommendationStore?.getState?.().recordTrackPlay(target))
+        .catch(() => {});
       if (isYouTubeTrack(target)) {
         void stopNativeBridge();
         playbackController.engine.pause();

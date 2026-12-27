@@ -18,8 +18,9 @@ import {
   type SearchIntent,
 } from './searchEngine';
 import { classifyEntityName, isEligibleMusicArtist } from './artistClassifier';
+import { getApiBaseUrl } from '../config/apiBaseUrl';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const apiBaseUrl = getApiBaseUrl();
 const apiClient = new RelaxApiClient(apiBaseUrl);
 
 export interface SearchResponse {

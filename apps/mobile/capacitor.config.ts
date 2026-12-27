@@ -6,13 +6,18 @@ const config: CapacitorConfig = {
   webDir: '../web/dist',
   backgroundColor: '#000000',
   server: {
+    url: 'https://relax-ten-orcin.vercel.app',
+    cleartext: false,
     androidScheme: 'https',
     allowNavigation: [
       '127.0.0.1',
       'localhost',
       'relax-ten-orcin.vercel.app',
+      '*.vercel.app',
       '*.youtube.com',
       '*.googlevideo.com',
+      'accounts.google.com',
+      '*.googleusercontent.com',
     ],
   },
   android: {

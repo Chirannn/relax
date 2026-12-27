@@ -20,10 +20,12 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+import { getApiBaseUrl } from '../config/apiBaseUrl';
+
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const artistCache = new Map<string, CacheEntry>();
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const apiBaseUrl = getApiBaseUrl();
 
 interface BackendDiscoverResponse {
   artists: Array<{

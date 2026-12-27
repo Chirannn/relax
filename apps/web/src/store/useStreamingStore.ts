@@ -8,8 +8,9 @@ import type {
   TrackSourceType,
 } from '@relax/shared-types';
 import { playbackController } from './usePlayerShellStore';
+import { getApiBaseUrl } from '../config/apiBaseUrl';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const apiBaseUrl = getApiBaseUrl();
 export const streamingApiClient = new RelaxApiClient(apiBaseUrl);
 
 class OnlineStreamingSourceAdapter implements AudioSourceAdapter {

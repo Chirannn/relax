@@ -41,7 +41,8 @@ export const catalogService = {
   async search(
     query: string,
     signal?: AbortSignal,
-    sourceFilter: 'all' | 'local' | 'online' = 'all'
+    sourceFilter: 'all' | 'local' | 'online' = 'all',
+    providerId?: string
   ): Promise<SearchResponse> {
     const parsed = parseSearchQuery(query);
     await localMusicService.init();
@@ -59,11 +60,19 @@ export const catalogService = {
 
     if (shouldQueryOnline) {
       try {
-        const online = await apiClient.searchStreaming(parsed.freeText || query, { limit: 15, signal });
-        onlineTracks = online.tracks;
+        const online = await apiClient.searchStreaming(parsed.freeText || query, {
+          limit: 15, signal, ...(providerId ? { providerId } : {}),
+        });
+        if (providerId && online.failedProviders.includes(providerId)) {
+          throw new Error('This provider could not complete your search. Try again or choose another source.');
+        }
+        onlineTracks = providerId
+          ? online.tracks.filter((track) => track.providerId === providerId)
+          : online.tracks;
         failedProviders = online.failedProviders;
         onlineReachable = true;
-      } catch {
+      } catch (error) {
+        if (providerId) throw error;
         onlineReachable = false;
       }
     }

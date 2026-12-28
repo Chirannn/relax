@@ -4,14 +4,16 @@ import { useState } from 'react';
 import type { Track } from '@relax/shared-types';
 import { AlbumArtwork } from '@relax/ui';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
+import { getSourceCapabilities } from '../../services/sourceCapabilities';
 import { ScatterAlbumLayout } from './ScatterAlbumLayout';
 
 interface ScatteredTrackGridProps {
   tracks: Track[];
+  providerNames?: Record<string, string>;
   renderAction?: (track: Track) => ReactNode;
 }
 
-export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridProps) {
+export function ScatteredTrackGrid({ tracks, renderAction, providerNames }: ScatteredTrackGridProps) {
   const { currentTrack, isPlaying, selectTrack, togglePlayPause, setFullPlayerOpen } =
     usePlayerShellStore();
   const [menuTrackId, setMenuTrackId] = useState<string | null>(null);
@@ -71,6 +73,12 @@ export function ScatteredTrackGrid({ tracks, renderAction }: ScatteredTrackGridP
                   </span>
                 )}
               </div>
+              {providerNames && track.providerId && (
+                <span className="block text-[11px] text-relax-text-secondary">
+                  {providerNames[track.providerId] ?? track.providerId} · {getSourceCapabilities(track).isNativeMedia3Compatible
+                    ? 'Background eligible' : track.isPlayable ? 'Foreground only' : 'External only'}
+                </span>
+              )}
               <p className="text-xs font-semibold text-relax-text truncate">{track.title}</p>
               <p className="text-[11px] text-relax-text-secondary truncate mt-0.5">{artistNames}</p>
             </button>

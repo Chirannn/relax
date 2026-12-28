@@ -19,6 +19,7 @@ import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { catalogService } from '../services/catalogService';
 import { useAppShellStore } from '../store/useAppShellStore';
 import { usePlayerShellStore } from '../store/usePlayerShellStore';
+import { useStreamingStore } from '../store/useStreamingStore';
 import { useSpotifyStore } from '../store/useSpotifyStore';
 
 const CATEGORY_TABS = [
@@ -44,7 +45,15 @@ export function SearchPage() {
   const [topResult, setTopResult] = useState<Track | null>(null);
   const [results, setResults] = useState<SearchResults | null>(null);
 
-  const { searchHistory, addSearchHistory, clearSearchHistory, sourceFilter } = useAppShellStore();
+  const { searchHistory, addSearchHistory, clearSearchHistory, sourceFilter, setSourceFilter } = useAppShellStore();
+  const { providers, fetchProviders, providersError, loadingProviders } = useStreamingStore();
+  const [selectedProvider, setSelectedProvider] = useState('');
+  const providerId = sourceFilter === 'online' ? selectedProvider : '';
+  const selected = providers.find((item) => item.id === providerId);
+  useEffect(() => { void fetchProviders(); }, [fetchProviders]);
+  useEffect(() => {
+    if (sourceFilter !== 'online') setSelectedProvider('');
+  }, [sourceFilter]);
   const { currentTrack, isPlaying, selectTrack, togglePlayPause } = usePlayerShellStore();
   const {
     searchTracks: spotifyTracks,
@@ -58,6 +67,7 @@ export function SearchPage() {
     const qParam = searchParams.get('q') ?? '';
     setQuery(qParam);
     if (!qParam.trim()) {
+      setLoading(false);
       setResults(null);
       setTopResult(null);
       setDidYouMean(null);
@@ -69,7 +79,7 @@ export function SearchPage() {
     setLoading(true);
     setError(null);
     catalogService
-      .search(qParam, controller.signal, sourceFilter)
+      .search(qParam, controller.signal, sourceFilter, providerId || undefined)
       .then((res) => {
         if (!controller.signal.aborted) {
           setProviderConnected(res.providerConnected);
@@ -91,7 +101,7 @@ export function SearchPage() {
     return () => {
       controller.abort();
     };
-  }, [searchParams, sourceFilter, addSearchHistory]);
+  }, [searchParams, sourceFilter, providerId, addSearchHistory]);
 
   const submitQuery = (q: string) => {
     const trimmed = q.trim();
@@ -165,9 +175,9 @@ export function SearchPage() {
             </div>
           )}
           <p className="text-sm text-relax-text-secondary">
-            No matching {activeCategory} found for &ldquo;{query}&rdquo;.
+            No matching {activeCategory === 'all' ? 'tracks' : activeCategory}{selected ? ' from ' + selected.name : ''} found for &ldquo;{query}&rdquo;.
           </p>
-          {sourceFilter !== 'local' && (
+          {sourceFilter !== 'local' && !providerId && (
             <div className="space-y-3 mt-2">
               <p className="text-xs text-relax-text-muted">
                 Zero-Credential Mode: Search directly on YouTube Music or paste any YouTube / YouTube Music song or playlist URL below to play in RELAX.
@@ -227,6 +237,7 @@ export function SearchPage() {
           <Section title="Online Streaming" action={<Badge variant="outline">Stream ({onlineTracks.length})</Badge>}>
             <ScatteredTrackGrid
               tracks={onlineTracks}
+              providerNames={Object.fromEntries(providers.map((item) => [item.id, item.name]))}
               renderAction={(track) => <TrackActionsMenu track={track} />}
             />
           </Section>
@@ -239,6 +250,35 @@ export function SearchPage() {
     <Container>
       <Stack gap="lg">
         <h1 className="sr-only">Search</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="search-provider" className="text-sm">Music source</label>
+          <select id="search-provider" className="max-w-full rounded-lg border border-white/20 bg-black px-3 py-2 text-sm text-white"
+            value={providerId || sourceFilter}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'all' || value === 'local' || value === 'online') {
+                setSelectedProvider('');
+                setSourceFilter(value);
+              } else {
+                setSelectedProvider(value);
+                setSourceFilter('online');
+              }
+              setActiveCategory('all');
+            }}>
+            <option value="all">All sources</option>
+            <option value="local">Local only</option>
+            <option value="online">All online</option>
+            {providers.map((item) => (
+              <option key={item.id} value={item.id} disabled={!item.enabled}>
+                {item.name}{item.enabled ? '' : ' (disabled)'}
+              </option>
+            ))}
+          </select>
+          <Button size="sm" variant="ghost" disabled={loadingProviders} onClick={() => void fetchProviders()}>
+            {loadingProviders ? 'Refreshing…' : 'Refresh sources'}
+          </Button>
+          {providersError && <p role="alert" className="w-full text-sm">{providersError}</p>}
+        </div>
 
         {searchHistory.length > 0 && (
           <Section
@@ -275,7 +315,7 @@ export function SearchPage() {
           }))}
         />
 
-        {spotifyTracks.length > 0 && (
+        {!providerId && sourceFilter !== 'local' && spotifyTracks.length > 0 && (
           <Section
             title="Spotify Catalog Results"
             subtitle={`${spotifyTracks.length} of ${spotifyTotal} results`}

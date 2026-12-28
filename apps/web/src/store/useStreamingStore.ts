@@ -69,6 +69,7 @@ export const useStreamingStore = create<StreamingStore>((set, get) => {
     fallbackEnabled: true,
 
     fetchProviders: async () => {
+      if (get().loadingProviders) return;
       set({ loadingProviders: true, providersError: null });
       try {
         const providers = await streamingApiClient.listProviders();

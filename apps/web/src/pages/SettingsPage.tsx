@@ -76,6 +76,7 @@ export function SettingsPage() {
   const {
     providers,
     providersError,
+    loadingProviders,
     preferredQuality,
     dataSaver,
     fallbackEnabled,
@@ -89,10 +90,10 @@ export function SettingsPage() {
   } = useStreamingStore();
 
   useEffect(() => {
-    if (activeSection === 'advanced' && providers.length === 0) {
+    if (activeSection === 'advanced') {
       void fetchProviders();
     }
-  }, [activeSection, providers.length, fetchProviders]);
+  }, [activeSection, fetchProviders]);
 
   return (
     <Container>
@@ -322,6 +323,10 @@ export function SettingsPage() {
                         <p className="text-xs font-semibold uppercase tracking-wider text-relax-text-muted">
                           Music Providers
                         </p>
+                        <Button variant="outline" size="sm" disabled={loadingProviders}
+                          onClick={() => void fetchProviders()}>
+                          {loadingProviders ? 'Refreshing…' : 'Refresh providers'}
+                        </Button>
                         {providersError && <p className="text-xs text-relax-text-muted">{providersError}</p>}
                         <div className="border border-relax-border p-3 space-y-2">
                           <div className="flex items-center justify-between gap-2">

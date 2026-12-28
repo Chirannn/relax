@@ -14,6 +14,7 @@ export interface DailyMixContext {
   recentSearchTerms?: string[];
   strictLanguageFiltering?: boolean;
   targetSize?: number;
+  requireBackgroundCapable?: boolean;
 }
 
 const MAX_CONSECUTIVE_SAME_ARTIST = 2;
@@ -86,6 +87,12 @@ export class MixAndRadioGenerator {
 
     for (const track of pool) {
       if (!track.isPlayable || disliked.has(track.id)) continue;
+      if (
+        ctx?.requireBackgroundCapable &&
+        (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe')
+      ) {
+        continue;
+      }
       if (track.artists.some((a) => blocked.has(a.name.toLowerCase()))) continue;
       const dedupeKey = track.providerTrackId ? `${track.providerId ?? ''}:${track.providerTrackId}` : track.id;
       if (seenIds.has(track.id) || seenIds.has(dedupeKey)) continue;

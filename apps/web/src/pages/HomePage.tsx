@@ -4,6 +4,7 @@ import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { composeHomeSections } from '../services/homeCompositionService';
+import { isNativeMobileRuntime } from '../services/nativeAudioBridge';
 import { useAuthStore } from '../store/useAuthStore';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
@@ -318,6 +319,19 @@ export function HomePage() {
               />
             </Section>
           )
+        )}
+
+        {dailyMixes.length === 0 && isNativeMobileRuntime() && (personalizedTracks.length > 0 || homeSections.length > 0) && (
+          <Section title="Daily Mix">
+            <Panel className="border-white/[0.12] bg-[#0B0B0B] p-4 sm:p-5">
+              <p className="text-sm font-medium text-relax-text">
+                No background-capable Daily Mix tracks available yet
+              </p>
+              <p className="text-xs text-relax-text-secondary mt-1">
+                Foreground-only YouTube tracks are excluded from background Daily Mix on Android. Import local music or play Audius / Internet Archive tracks to build your background Daily Mix.
+              </p>
+            </Panel>
+          </Section>
         )}
 
         {dailyMixes.length > 0 && (() => {

@@ -21,6 +21,7 @@ import { playbackController } from './usePlayerShellStore';
 import { streamingApiClient } from './useStreamingStore';
 import { catalogService } from '../services/catalogService';
 import { classifyTrackLanguage, filterTracksByLanguage } from '../services/languageClassifier';
+import { isNativeMobileRuntime } from '../services/nativeAudioBridge';
 
 const PROFILE_KEY = 'relax.recommendation.profile.v1';
 const AUTOPLAY_KEY = 'relax.recommendation.autoplay.v1';
@@ -386,6 +387,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
         preferredGenres: get().preferredGenres,
         strictLanguageFiltering: get().strictLanguageFiltering,
         targetSize: 50,
+        requireBackgroundCapable: isNativeMobileRuntime(),
       },
     );
 

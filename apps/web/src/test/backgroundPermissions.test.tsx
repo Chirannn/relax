@@ -8,7 +8,8 @@ import {
   markBackgroundSetupHandled,
   shouldShowBackgroundSetupModal,
 } from '../services/backgroundPermissions';
-import { usePlayerShellStore } from '../store/usePlayerShellStore';
+import { getSourceCapabilities } from '../services/sourceCapabilities';
+import { buildIntelligentMixQueue, usePlayerShellStore } from '../store/usePlayerShellStore';
 
 function installNativeMock(overrides: Record<string, unknown> = {}) {
   const getBackgroundCapabilities = vi.fn().mockResolvedValue({
@@ -218,5 +219,72 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('/streaming/tracks/audius/abc123/stream'),
     );
+  });
+
+  it('separates foreground/background/native/offline capabilities and excludes YouTube from background Daily Mix', () => {
+    const ytCaps = getSourceCapabilities({
+      id: 'youtube:vid1',
+      title: 'YT Song',
+      artists: [{ id: 'a1', name: 'Artist' }],
+      durationMs: 120000,
+      sourceType: 'stream',
+      sourceUri: 'https://www.youtube.com/embed/vid1',
+      providerId: 'youtube',
+      audioFormat: 'youtube_iframe',
+      isPlayable: true,
+    });
+    expect(ytCaps.isPlayableInForeground).toBe(true);
+    expect(ytCaps.isPlayableInBackground).toBe(false);
+    expect(ytCaps.isNativeMedia3Compatible).toBe(false);
+    expect(ytCaps.isOfflinePlayable).toBe(false);
+
+    const audiusCaps = getSourceCapabilities({
+      id: 'audius:t1',
+      title: 'Audius Song',
+      artists: [{ id: 'a2', name: 'Artist 2' }],
+      durationMs: 120000,
+      sourceType: 'stream',
+      sourceUri: '',
+      providerId: 'audius',
+      providerTrackId: 't1',
+      audioFormat: 'mp3',
+      isPlayable: true,
+    });
+    expect(audiusCaps.isPlayableInForeground).toBe(true);
+    expect(audiusCaps.isPlayableInBackground).toBe(true);
+    expect(audiusCaps.isNativeMedia3Compatible).toBe(true);
+    expect(audiusCaps.isOfflinePlayable).toBe(false);
+
+    const mix = buildIntelligentMixQueue(
+      [
+        {
+          id: 'youtube:vid1',
+          title: 'YT Song',
+          artists: [{ id: 'a1', name: 'Artist' }],
+          durationMs: 120000,
+          sourceType: 'stream',
+          sourceUri: 'https://www.youtube.com/embed/vid1',
+          providerId: 'youtube',
+          audioFormat: 'youtube_iframe',
+          isPlayable: true,
+        },
+        {
+          id: 'audius:t1',
+          title: 'Audius Song',
+          artists: [{ id: 'a2', name: 'Artist 2' }],
+          durationMs: 120000,
+          sourceType: 'stream',
+          sourceUri: '',
+          providerId: 'audius',
+          providerTrackId: 't1',
+          audioFormat: 'mp3',
+          isPlayable: true,
+        },
+      ],
+      null,
+      null,
+      true,
+    );
+    expect(mix.map((t) => t.id)).toEqual(['audius:t1']);
   });
 });

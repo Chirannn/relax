@@ -1,6 +1,7 @@
 import { RelaxApiClient } from '@relax/api-client';
 import type { RepeatMode, Track } from '@relax/shared-types';
 import { getApiBaseUrl } from '../config/apiBaseUrl';
+import { recordPlaybackDiagnostic } from './playbackDiagnostics';
 
 export interface NativePlaybackStateEvent {
   isPlaying: boolean;
@@ -160,9 +161,17 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-export async function resolveNativePlayableUri(track: Track): Promise<string | null> {
+let lastNativeBridgeError: string | null = null;
+
+export function getLastNativeBridgeError(): string | null {
+  return lastNativeBridgeError;
+}
+
+export async function resolveNativePlayableUriWithReason(
+  track: Track,
+): Promise<{ uri: string | null; reason: string | null }> {
   const cached = cachedNativeUris.get(track.id);
-  if (cached) return cached;
+  if (cached) return { uri: cached, reason: null };
 
   const rawUri = track.sourceUri;
   if (!rawUri) {
@@ -178,18 +187,48 @@ export async function resolveNativePlayableUri(track: Track): Promise<string | n
         const resolved = await client.resolveStreamUrl(track.providerId, providerTrackId, 'auto');
         if (resolved?.url) {
           cachedNativeUris.set(track.id, resolved.url);
-          return resolved.url;
+          return { uri: resolved.url, reason: null };
         }
-      } catch {
-        return null;
+        const reason = `Stream resolution returned empty URL for ${track.providerId}`;
+        lastNativeBridgeError = reason;
+        recordPlaybackDiagnostic({
+          event: 'NATIVE_FAILED',
+          trackId: track.id,
+          providerId: track.providerId,
+          audioFormat: track.audioFormat,
+          engine: 'native_media3',
+          nativePluginAvailable: isNativeMobileRuntime(),
+          reason,
+        });
+        return { uri: null, reason };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Stream resolution failed';
+        const reason = `${track.providerId} stream resolution error: ${msg}`;
+        lastNativeBridgeError = reason;
+        recordPlaybackDiagnostic({
+          event: 'NATIVE_FAILED',
+          trackId: track.id,
+          providerId: track.providerId,
+          audioFormat: track.audioFormat,
+          engine: 'native_media3',
+          nativePluginAvailable: isNativeMobileRuntime(),
+          reason,
+        });
+        return { uri: null, reason };
       }
     }
-    return null;
+    const reason = 'Track has no local sourceUri or resolvable online stream provider';
+    lastNativeBridgeError = reason;
+    return { uri: null, reason };
   }
-  if (!rawUri.startsWith('blob:')) return rawUri;
+  if (!rawUri.startsWith('blob:')) return { uri: rawUri, reason: null };
 
   const plugin = getNativeAudioPlugin();
-  if (!plugin?.cacheAudioData) return null;
+  if (!plugin?.cacheAudioData) {
+    const reason = 'Native cacheAudioData bridge unavailable for local blob track';
+    lastNativeBridgeError = reason;
+    return { uri: null, reason };
+  }
 
   try {
     const res = await fetch(rawUri);
@@ -204,12 +243,31 @@ export async function resolveNativePlayableUri(track: Track): Promise<string | n
     });
     if (uri) {
       cachedNativeUris.set(track.id, uri);
-      return uri;
+      return { uri, reason: null };
     }
-    return null;
-  } catch {
-    return null;
+    const reason = 'Native cacheAudioData returned empty file URI';
+    lastNativeBridgeError = reason;
+    return { uri: null, reason };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to cache local audio blob';
+    const reason = `Local blob caching failed: ${msg}`;
+    lastNativeBridgeError = reason;
+    recordPlaybackDiagnostic({
+      event: 'NATIVE_FAILED',
+      trackId: track.id,
+      providerId: track.providerId,
+      audioFormat: track.audioFormat,
+      engine: 'native_media3',
+      nativePluginAvailable: isNativeMobileRuntime(),
+      reason,
+    });
+    return { uri: null, reason };
   }
+}
+
+export async function resolveNativePlayableUri(track: Track): Promise<string | null> {
+  const res = await resolveNativePlayableUriWithReason(track);
+  return res.uri;
 }
 
 export async function playWithNativeBridge(track: Track, positionMs = 0): Promise<boolean> {

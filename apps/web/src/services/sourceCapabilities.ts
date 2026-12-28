@@ -4,6 +4,10 @@ export type PlaybackSupportMode = 'native_background' | 'foreground_only' | 'ext
 
 export interface SourceCapabilities {
   mode: PlaybackSupportMode;
+  isPlayableInForeground: boolean;
+  isPlayableInBackground: boolean;
+  isNativeMedia3Compatible: boolean;
+  isOfflinePlayable: boolean;
   supportsBackground: boolean;
   supportsMediaNotification: boolean;
   requiresForeground: boolean;
@@ -28,6 +32,10 @@ export function getSourceCapabilities(track: Track | null | undefined): SourceCa
   if (!track) {
     return {
       mode: 'native_background',
+      isPlayableInForeground: false,
+      isPlayableInBackground: false,
+      isNativeMedia3Compatible: false,
+      isOfflinePlayable: false,
       supportsBackground: false,
       supportsMediaNotification: false,
       requiresForeground: false,
@@ -39,6 +47,10 @@ export function getSourceCapabilities(track: Track | null | undefined): SourceCa
   if (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe') {
     return {
       mode: 'foreground_only',
+      isPlayableInForeground: track.isPlayable,
+      isPlayableInBackground: false,
+      isNativeMedia3Compatible: false,
+      isOfflinePlayable: false,
       supportsBackground: false,
       supportsMediaNotification: true,
       requiresForeground: true,
@@ -51,6 +63,10 @@ export function getSourceCapabilities(track: Track | null | undefined): SourceCa
   if (!track.isPlayable) {
     return {
       mode: 'external_only',
+      isPlayableInForeground: false,
+      isPlayableInBackground: false,
+      isNativeMedia3Compatible: false,
+      isOfflinePlayable: false,
       supportsBackground: false,
       supportsMediaNotification: false,
       requiresForeground: false,
@@ -59,12 +75,23 @@ export function getSourceCapabilities(track: Track | null | undefined): SourceCa
     };
   }
 
+  const hasNativeStreamOrUri = Boolean(
+    track.sourceUri || (track.sourceType === 'stream' && track.providerId),
+  );
+  const isOffline = track.sourceType === 'local' || track.sourceType === 'offline_licensed';
+
   return {
     mode: 'native_background',
-    supportsBackground: true,
+    isPlayableInForeground: true,
+    isPlayableInBackground: hasNativeStreamOrUri,
+    isNativeMedia3Compatible: hasNativeStreamOrUri,
+    isOfflinePlayable: isOffline,
+    supportsBackground: hasNativeStreamOrUri,
     supportsMediaNotification: true,
     requiresForeground: false,
     officialExternalUrl: null,
-    limitationNote: null,
+    limitationNote: hasNativeStreamOrUri
+      ? null
+      : 'Track is missing a playable local URI or stream provider.',
   };
 }

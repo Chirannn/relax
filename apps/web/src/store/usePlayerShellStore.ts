@@ -25,6 +25,7 @@ import {
   subscribeNativePlaybackEvents,
 } from '../services/nativeAudioBridge';
 import { recordPlaybackDiagnostic } from '../services/playbackDiagnostics';
+import { getSourceCapabilities } from '../services/sourceCapabilities';
 
 const SNAPSHOT_KEY_PREFIX = 'relax.playback.snapshot.v2.';
 const SESSION_ID = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -77,9 +78,8 @@ function isYouTubeTrack(track: Track | null | undefined): boolean {
 
 function shouldUseNativeAudio(track: Track | null | undefined): boolean {
   if (!isNativeMobileRuntime() || !track) return false;
-  if (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe') return false;
-  if (!track.isPlayable) return false;
-  return Boolean(track.sourceUri || (track.sourceType === 'stream' && track.providerId));
+  const caps = getSourceCapabilities(track);
+  return caps.isPlayableInBackground && caps.isNativeMedia3Compatible;
 }
 
 const sharedAdapter = new Html5AudioAdapter();
@@ -141,11 +141,15 @@ export function buildIntelligentMixQueue(
   tracks: Track[],
   currentTrackId: string | null,
   previousStartTrackId: string | null,
+  requireBackgroundCapable = isNativeMobileRuntime(),
 ): Track[] {
   const seen = new Set<string>();
   const playable: Track[] = [];
   for (const t of tracks) {
     if (!t.isPlayable) continue;
+    if (requireBackgroundCapable && !getSourceCapabilities(t).isPlayableInBackground) {
+      continue;
+    }
     const key = t.providerTrackId ? `${t.providerId ?? ''}:${t.providerTrackId}` : t.id;
     if (seen.has(t.id) || seen.has(key)) continue;
     seen.add(t.id);
@@ -596,9 +600,22 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
 
     playShuffledMix: (tracks) => {
       const state = get();
-      const shuffled = buildIntelligentMixQueue(tracks, state.currentTrack?.id ?? null, lastMixStartTrackId);
+      const requireBg = isNativeMobileRuntime();
+      const shuffled = buildIntelligentMixQueue(
+        tracks,
+        state.currentTrack?.id ?? null,
+        lastMixStartTrackId,
+        requireBg,
+      );
       if (shuffled.length === 0) {
-        set({ statusNotice: 'No playable tracks are currently available in Daily Mix.' });
+        set({
+          statusNotice: requireBg
+            ? 'No background-capable tracks are available in Daily Mix yet. Import local MP3s or search Audius/Internet Archive.'
+            : 'No playable tracks are currently available in Daily Mix.',
+          lastRoutingReason: requireBg
+            ? 'Daily Mix excluded foreground-only YouTube tracks on Android'
+            : 'No playable tracks in Daily Mix',
+        });
         return;
       }
       lastMixStartTrackId = shuffled[0].id;

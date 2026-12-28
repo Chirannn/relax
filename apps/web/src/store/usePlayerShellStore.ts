@@ -76,13 +76,10 @@ function isYouTubeTrack(track: Track | null | undefined): boolean {
 }
 
 function shouldUseNativeAudio(track: Track | null | undefined): boolean {
-  return Boolean(
-    isNativeMobileRuntime() &&
-      track &&
-      track.providerId !== 'youtube' &&
-      track.audioFormat !== 'youtube_iframe' &&
-      track.sourceUri,
-  );
+  if (!isNativeMobileRuntime() || !track) return false;
+  if (track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe') return false;
+  if (!track.isPlayable) return false;
+  return Boolean(track.sourceUri || (track.sourceType === 'stream' && track.providerId));
 }
 
 const sharedAdapter = new Html5AudioAdapter();
@@ -108,6 +105,8 @@ export interface PlayerShellStore {
   statusNotice: string | null;
   hasRecoveredSession: boolean;
   playbackSpeed: number;
+  activeEngine: 'idle' | 'native_media3' | 'html5_web' | 'youtube_iframe';
+  lastRoutingReason: string | null;
 
   selectTrack: (track: Track) => void;
   playCollection: (tracks: Track[], startIndex?: number) => void;
@@ -491,6 +490,8 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     statusNotice: null,
     hasRecoveredSession: Boolean(recoveredTrack),
     playbackSpeed: initialSnapshot?.playbackSpeed ?? 1,
+    activeEngine: 'idle',
+    lastRoutingReason: null,
 
     selectTrack: (track) => {
       void import('./useRecommendationStore')
@@ -520,6 +521,8 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
           durationMs: track.durationMs ?? 0,
           error: null,
           statusNotice: null,
+          activeEngine: 'youtube_iframe',
+          lastRoutingReason: 'YouTube embedded iframe (foreground-only per provider policy)',
         });
         void youtubePlayerBridge.loadAndPlay(track, get().volume, get().isMuted);
         return;
@@ -547,6 +550,8 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
           durationMs: track.durationMs ?? 0,
           error: null,
           statusNotice: null,
+          activeEngine: 'native_media3',
+          lastRoutingReason: null,
         });
         void playWithNativeBridge(track, 0).then((ok) => {
           if (!ok) {
@@ -563,6 +568,8 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
               isPlaying: false,
               isBuffering: false,
               status: 'error',
+              activeEngine: 'idle',
+              lastRoutingReason: 'Native Media3 failed to resolve or load stream URL',
               statusNotice: 'Native background playback failed to start for this track.',
             });
           }
@@ -576,6 +583,12 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
         audioFormat: track.audioFormat,
         engine: 'html5_web',
         nativePluginAvailable: isNativeMobileRuntime(),
+      });
+      set({
+        activeEngine: 'html5_web',
+        lastRoutingReason: isNativeMobileRuntime()
+          ? 'Track missing native-eligible stream or sourceUri'
+          : 'Web browser runtime',
       });
       void stopNativeBridge();
       void playbackController.playTrack(track);
@@ -620,6 +633,8 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
           durationMs: entry.track.durationMs ?? 0,
           error: null,
           statusNotice: null,
+          activeEngine: 'youtube_iframe',
+          lastRoutingReason: 'YouTube embedded iframe (foreground-only per provider policy)',
         });
         void youtubePlayerBridge.loadAndPlay(entry.track, get().volume, get().isMuted);
         return;
@@ -649,6 +664,8 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
           durationMs: entry.track.durationMs ?? 0,
           error: null,
           statusNotice: null,
+          activeEngine: 'native_media3',
+          lastRoutingReason: null,
         });
         void playQueueWithNativeBridge(tracks, startIndex, 0).then((ok) => {
           if (!ok) {
@@ -665,12 +682,20 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
               isPlaying: false,
               isBuffering: false,
               status: 'error',
+              activeEngine: 'idle',
+              lastRoutingReason: 'Native Media3 queue failed to resolve or start',
               statusNotice: 'Native background queue failed to start.',
             });
           }
         });
         return;
       }
+      set({
+        activeEngine: 'html5_web',
+        lastRoutingReason: isNativeMobileRuntime()
+          ? 'Collection track missing native-eligible stream or sourceUri'
+          : 'Web browser runtime',
+      });
       void stopNativeBridge();
       void playbackController.playCollection(tracks, startIndex);
     },

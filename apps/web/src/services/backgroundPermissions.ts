@@ -23,6 +23,14 @@ export interface BackgroundCapabilitySnapshot {
   nativeMedia3Available: boolean;
   serviceRunning: boolean | null;
   controllerReady: boolean | null;
+  playbackState: number | null;
+  nativeIsPlaying: boolean | null;
+  mediaItemCount: number | null;
+  currentPositionMs: number | null;
+  currentTrackId: string;
+  currentTitle: string;
+  activeNotificationVisible: boolean | null;
+  foregroundServiceActive: boolean | null;
   oemBackgroundRestriction: 'unknown' | 'not_applicable';
 }
 
@@ -68,6 +76,16 @@ function mapNativeCapabilities(cap: NativeBackgroundCapabilities): BackgroundCap
     nativeMedia3Available: true,
     serviceRunning: typeof cap.serviceRunning === 'boolean' ? cap.serviceRunning : null,
     controllerReady: typeof cap.controllerReady === 'boolean' ? cap.controllerReady : null,
+    playbackState: typeof cap.playbackState === 'number' ? cap.playbackState : null,
+    nativeIsPlaying: typeof cap.isPlaying === 'boolean' ? cap.isPlaying : null,
+    mediaItemCount: typeof cap.mediaItemCount === 'number' ? cap.mediaItemCount : null,
+    currentPositionMs: typeof cap.currentPositionMs === 'number' ? cap.currentPositionMs : null,
+    currentTrackId: cap.currentTrackId ?? '',
+    currentTitle: cap.currentTitle ?? '',
+    activeNotificationVisible:
+      typeof cap.activeNotificationVisible === 'boolean' ? cap.activeNotificationVisible : null,
+    foregroundServiceActive:
+      typeof cap.foregroundServiceActive === 'boolean' ? cap.foregroundServiceActive : null,
     oemBackgroundRestriction: cap.isVivo ? 'unknown' : 'not_applicable',
   };
 }
@@ -90,6 +108,14 @@ export async function getBackgroundCapabilities(): Promise<BackgroundCapabilityS
       nativeMedia3Available: Boolean(plugin),
       serviceRunning: null,
       controllerReady: null,
+      playbackState: null,
+      nativeIsPlaying: null,
+      mediaItemCount: null,
+      currentPositionMs: null,
+      currentTrackId: '',
+      currentTitle: '',
+      activeNotificationVisible: null,
+      foregroundServiceActive: null,
       oemBackgroundRestriction: isNative ? 'unknown' : 'not_applicable',
     };
   }
@@ -111,6 +137,14 @@ export async function getBackgroundCapabilities(): Promise<BackgroundCapabilityS
       nativeMedia3Available: true,
       serviceRunning: null,
       controllerReady: null,
+      playbackState: null,
+      nativeIsPlaying: null,
+      mediaItemCount: null,
+      currentPositionMs: null,
+      currentTrackId: '',
+      currentTitle: '',
+      activeNotificationVisible: null,
+      foregroundServiceActive: null,
       oemBackgroundRestriction: 'unknown',
     };
   }

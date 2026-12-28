@@ -1,4 +1,6 @@
+import { RelaxApiClient } from '@relax/api-client';
 import type { RepeatMode, Track } from '@relax/shared-types';
+import { getApiBaseUrl } from '../config/apiBaseUrl';
 
 export interface NativePlaybackStateEvent {
   isPlaying: boolean;
@@ -43,6 +45,14 @@ export interface NativeBackgroundCapabilities {
   ignoringBatteryOptimizations: boolean;
   serviceRunning: boolean;
   controllerReady: boolean;
+  playbackState?: number;
+  isPlaying?: boolean;
+  mediaItemCount?: number;
+  currentPositionMs?: number;
+  currentTrackId?: string;
+  currentTitle?: string;
+  activeNotificationVisible?: boolean;
+  foregroundServiceActive?: boolean;
 }
 
 export interface NativeNotificationPermissionResult extends NativeBackgroundCapabilities {
@@ -151,12 +161,32 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 export async function resolveNativePlayableUri(track: Track): Promise<string | null> {
-  const rawUri = track.sourceUri;
-  if (!rawUri) return null;
-  if (!rawUri.startsWith('blob:')) return rawUri;
+  const cached = cachedNativeUris.get(track.id);
+  if (cached) return cached;
 
-  const existing = cachedNativeUris.get(track.id);
-  if (existing) return existing;
+  const rawUri = track.sourceUri;
+  if (!rawUri) {
+    if (
+      track.sourceType === 'stream' &&
+      track.providerId &&
+      track.providerId !== 'youtube' &&
+      track.audioFormat !== 'youtube_iframe'
+    ) {
+      try {
+        const client = new RelaxApiClient(getApiBaseUrl());
+        const providerTrackId = track.providerTrackId ?? track.id;
+        const resolved = await client.resolveStreamUrl(track.providerId, providerTrackId, 'auto');
+        if (resolved?.url) {
+          cachedNativeUris.set(track.id, resolved.url);
+          return resolved.url;
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+  if (!rawUri.startsWith('blob:')) return rawUri;
 
   const plugin = getNativeAudioPlugin();
   if (!plugin?.cacheAudioData) return null;
@@ -248,15 +278,18 @@ export async function playQueueWithNativeBridge(
     .filter(
       (t) =>
         t.id !== target.id &&
+        t.isPlayable &&
         t.providerId !== 'youtube' &&
         t.audioFormat !== 'youtube_iframe' &&
-        Boolean(t.sourceUri),
+        (Boolean(t.sourceUri) || (t.sourceType === 'stream' && Boolean(t.providerId))),
     );
 
   const supportsAppendQueue = typeof plugin.appendQueue === 'function';
 
-  // If all upcoming tracks are already direct/cached URIs (no blob: fetch needed), send full queue in one call
-  const allFast = upcomingEligible.every((t) => !t.sourceUri?.startsWith('blob:') || cachedNativeUris.has(t.id));
+  // If all upcoming tracks are already direct/cached URIs (no blob: or stream resolution needed), send full queue in one call
+  const allFast = upcomingEligible.every(
+    (t) => (Boolean(t.sourceUri) && !t.sourceUri?.startsWith('blob:')) || cachedNativeUris.has(t.id),
+  );
   if (allFast) {
     const fastItems: NativeQueueItemPayload[] = [toNativeQueueItem(target, targetUri)];
     for (const t of upcomingEligible) {

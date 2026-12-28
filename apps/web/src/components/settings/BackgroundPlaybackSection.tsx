@@ -19,6 +19,23 @@ function formatBoolStatus(value: boolean | null, trueLabel = 'Enabled', falseLab
   return 'Unknown';
 }
 
+function formatPlaybackState(state: number | null): string {
+  switch (state) {
+    case 1:
+      return 'IDLE (1)';
+    case 2:
+      return 'BUFFERING (2)';
+    case 3:
+      return 'READY (3)';
+    case 4:
+      return 'ENDED (4)';
+    case 0:
+      return 'UNINITIALIZED (0)';
+    default:
+      return 'Unknown';
+  }
+}
+
 export function BackgroundPlaybackSection() {
   const [capabilities, setCapabilities] = useState<BackgroundCapabilitySnapshot | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -28,6 +45,8 @@ export function BackgroundPlaybackSection() {
 
   const currentTrack = usePlayerShellStore((s) => s.currentTrack);
   const isPlaying = usePlayerShellStore((s) => s.isPlaying);
+  const activeEngine = usePlayerShellStore((s) => s.activeEngine);
+  const lastRoutingReason = usePlayerShellStore((s) => s.lastRoutingReason);
 
   const refreshCapabilities = useCallback(async () => {
     const cap = await getBackgroundCapabilities();
@@ -53,20 +72,21 @@ export function BackgroundPlaybackSection() {
   }, [refreshCapabilities]);
 
   const currentTrackCapability = currentTrack ? getSourceCapabilities(currentTrack) : null;
-  const currentEngineLabel = !currentTrack
-    ? capabilities?.nativeMedia3Available
-      ? 'Native Media3 (Idle)'
-      : 'Web Audio (Idle)'
-    : currentTrackCapability?.mode === 'foreground_only' || currentTrack.audioFormat === 'youtube_iframe'
-      ? 'YouTube Embedded (Foreground Only)'
-      : capabilities?.nativeMedia3Available
-        ? 'Native Media3'
-        : 'HTML5 Audio';
+  const currentEngineLabel =
+    activeEngine === 'native_media3'
+      ? 'Native Media3'
+      : activeEngine === 'youtube_iframe'
+        ? 'YouTube Embedded (Foreground Only)'
+        : activeEngine === 'html5_web'
+          ? 'HTML5 Web Audio'
+          : capabilities?.nativeMedia3Available
+            ? 'Native Media3 (Idle)'
+            : 'Idle';
 
   const currentTrackSupportLabel = !currentTrack
     ? 'No active track'
     : currentTrackCapability?.supportsBackground
-      ? 'Background playback supported'
+      ? 'Background playback eligible'
       : 'Foreground only (YouTube policy)';
 
   const handleEnableNotifications = async () => {
@@ -140,6 +160,66 @@ export function BackgroundPlaybackSection() {
 
         <div className="border border-relax-border p-3 space-y-2 text-xs">
           <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Current track title</span>
+            <span className="text-relax-text font-medium truncate max-w-[60%]">
+              {currentTrack?.title ?? (capabilities?.currentTitle || 'None')}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Provider name</span>
+            <span className="text-relax-text font-medium">{currentTrack?.providerId ?? 'None'}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Audio format</span>
+            <span className="text-relax-text font-medium">{currentTrack?.audioFormat ?? 'None'}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Actual active playback engine</span>
+            <span className="text-relax-text font-medium">
+              {currentEngineLabel}
+              {isPlaying ? ' (Playing)' : ''}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Native MediaController connection</span>
+            <span className="text-relax-text font-medium">
+              {formatBoolStatus(capabilities?.controllerReady ?? null, 'Connected', 'Disconnected')}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Native player state</span>
+            <span className="text-relax-text font-medium">
+              {formatPlaybackState(capabilities?.playbackState ?? null)}
+              {capabilities?.nativeIsPlaying ? ' · Playing' : ''}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Native media item count</span>
+            <span className="text-relax-text font-medium">
+              {capabilities?.mediaItemCount !== null && capabilities?.mediaItemCount !== undefined
+                ? capabilities.mediaItemCount
+                : 'Unknown'}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Current native playback position</span>
+            <span className="text-relax-text font-medium">
+              {capabilities?.currentPositionMs !== null && capabilities?.currentPositionMs !== undefined
+                ? `${Math.floor(capabilities.currentPositionMs / 1000)}s`
+                : 'Unknown'}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Foreground service status</span>
+            <span className="text-relax-text font-medium">
+              {formatBoolStatus(
+                capabilities?.foregroundServiceActive ?? null,
+                'Active',
+                capabilities?.serviceRunning ? 'Service alive (inactive)' : 'Stopped',
+              )}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
             <span className="text-relax-text-secondary">Notifications enabled</span>
             <span className="text-relax-text font-medium">
               {formatBoolStatus(capabilities?.notificationsEnabled ?? null)}
@@ -149,6 +229,12 @@ export function BackgroundPlaybackSection() {
             <span className="text-relax-text-secondary">Playback notification channel enabled</span>
             <span className="text-relax-text font-medium">
               {formatBoolStatus(capabilities?.channelEnabled ?? null)}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Active notification visible</span>
+            <span className="text-relax-text font-medium">
+              {formatBoolStatus(capabilities?.activeNotificationVisible ?? null, 'Visible', 'None')}
             </span>
           </div>
           <div className="flex justify-between gap-2">
@@ -170,15 +256,14 @@ export function BackgroundPlaybackSection() {
             </span>
           </div>
           <div className="flex justify-between gap-2">
-            <span className="text-relax-text-secondary">Current playback engine</span>
-            <span className="text-relax-text font-medium">
-              {currentEngineLabel}
-              {isPlaying ? ' (Playing)' : ''}
-            </span>
-          </div>
-          <div className="flex justify-between gap-2">
             <span className="text-relax-text-secondary">Background playback support for current song</span>
             <span className="text-relax-text font-medium">{currentTrackSupportLabel}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-relax-text-secondary">Fallback or rejection reason</span>
+            <span className="text-relax-text font-medium text-right max-w-[60%]">
+              {lastRoutingReason ?? 'None'}
+            </span>
           </div>
           {capabilities?.isVivo && (
             <div className="flex justify-between gap-2">

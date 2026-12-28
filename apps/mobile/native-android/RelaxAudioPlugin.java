@@ -302,6 +302,38 @@ public class RelaxAudioPlugin extends Plugin {
         res.put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizationsInternal(ctx));
         res.put("serviceRunning", RelaxMediaService.isServiceRunning());
         res.put("controllerReady", controller != null);
+
+        boolean activeNotificationVisible = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                try {
+                    activeNotificationVisible = nm.getActiveNotifications().length > 0;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        int playbackState = controller != null ? controller.getPlaybackState() : 0;
+        boolean isPlaying = controller != null && controller.isPlaying();
+        int mediaItemCount = controller != null ? controller.getMediaItemCount() : 0;
+        long currentPositionMs = controller != null ? Math.max(0L, controller.getCurrentPosition()) : 0L;
+        MediaItem currentItem = controller != null ? controller.getCurrentMediaItem() : null;
+        String currentTrackId = currentItem != null && currentItem.mediaId != null ? currentItem.mediaId : "";
+        String currentTitle = (currentItem != null && currentItem.mediaMetadata != null && currentItem.mediaMetadata.title != null)
+            ? currentItem.mediaMetadata.title.toString()
+            : "";
+        boolean foregroundServiceActive = RelaxMediaService.isServiceRunning()
+            && ((mediaItemCount > 0 && (isPlaying || playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY))
+                || activeNotificationVisible);
+
+        res.put("playbackState", playbackState);
+        res.put("isPlaying", isPlaying);
+        res.put("mediaItemCount", mediaItemCount);
+        res.put("currentPositionMs", currentPositionMs);
+        res.put("currentTrackId", currentTrackId);
+        res.put("currentTitle", currentTitle);
+        res.put("activeNotificationVisible", activeNotificationVisible);
+        res.put("foregroundServiceActive", foregroundServiceActive);
         return res;
     }
 
@@ -373,7 +405,7 @@ public class RelaxAudioPlugin extends Plugin {
 
     @PluginMethod
     public void getBackgroundCapabilities(PluginCall call) {
-        call.resolve(buildCapabilitiesObject());
+        mainHandler.post(() -> call.resolve(buildCapabilitiesObject()));
     }
 
     @PluginMethod

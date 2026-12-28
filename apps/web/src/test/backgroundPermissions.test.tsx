@@ -157,9 +157,15 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     expect(screen.getByText('Battery optimization exemption')).toBeTruthy();
     expect(screen.getByText('Native Media3 availability')).toBeTruthy();
     expect(screen.getByText('Media service running')).toBeTruthy();
-    expect(screen.getByText('Current playback engine')).toBeTruthy();
+    expect(screen.getByText('Actual active playback engine')).toBeTruthy();
+    expect(screen.getByText('Native MediaController connection')).toBeTruthy();
+    expect(screen.getByText('Native player state')).toBeTruthy();
+    expect(screen.getByText('Native media item count')).toBeTruthy();
+    expect(screen.getByText('Current native playback position')).toBeTruthy();
+    expect(screen.getByText('Foreground service status')).toBeTruthy();
+    expect(screen.getByText('Fallback or rejection reason')).toBeTruthy();
     expect(screen.getByText('Background playback support for current song')).toBeTruthy();
-    expect(screen.getByText('Unknown')).toBeTruthy();
+    expect(screen.getAllByText('Unknown').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Test Background Playback' }));
     await waitFor(() => {
@@ -168,5 +174,47 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     expect(
       screen.getByText('Media3 foreground service, controller, and playback notification channel are ready.'),
     ).toBeTruthy();
+  });
+
+  it('routes online stream tracks without pre-populated sourceUri to native Media3 via stream resolution', async () => {
+    const playMock = vi.fn().mockResolvedValue(undefined);
+    const stopMock = vi.fn().mockResolvedValue(undefined);
+    installNativeMock();
+    const cap = (window as unknown as { Capacitor: { Plugins: { RelaxAudio: Record<string, unknown> } } }).Capacitor;
+    cap.Plugins.RelaxAudio.play = playMock;
+    cap.Plugins.RelaxAudio.stop = stopMock;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          url: 'https://discoveryprovider.audius.co/v1/tracks/abc123/stream?app_name=RELAX',
+          quality: 'auto',
+          streamType: 'full',
+          providerId: 'audius',
+          providerTrackId: 'abc123',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    usePlayerShellStore.getState().selectTrack({
+      id: 'audius:abc123',
+      title: 'Open Stream Song',
+      artists: [{ id: 'audius:artist:1', name: 'Indie Artist' }],
+      durationMs: 180000,
+      sourceType: 'stream',
+      sourceUri: '',
+      providerId: 'audius',
+      providerTrackId: 'abc123',
+      audioFormat: 'mp3',
+      isPlayable: true,
+    });
+
+    await waitFor(() => {
+      expect(playMock).toHaveBeenCalledTimes(1);
+    });
+    expect(stopMock).not.toHaveBeenCalled();
+    expect(usePlayerShellStore.getState().activeEngine).toBe('native_media3');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

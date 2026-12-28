@@ -215,6 +215,8 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     });
     expect(stopMock).not.toHaveBeenCalled();
     expect(usePlayerShellStore.getState().activeEngine).toBe('native_media3');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/streaming/tracks/audius/abc123/stream'),
+    );
   });
 });

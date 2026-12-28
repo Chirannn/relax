@@ -6,7 +6,6 @@ import {
   openBackgroundAppSettings,
   openBackgroundBatterySettings,
   openBackgroundNotificationSettings,
-  requestBackgroundNotificationPermission,
   runBackgroundPlaybackTest,
   type BackgroundCapabilitySnapshot,
 } from '../../services/backgroundPermissions';
@@ -106,20 +105,11 @@ export function BackgroundPlaybackSection() {
 
   const handleEnableNotifications = async () => {
     setStatusMessage(null);
-    const res = await requestBackgroundNotificationPermission(true);
-    await refreshCapabilities();
-    if (!res) {
-      setStatusMessage('Notification permission controls are only available inside the Android app.');
-      return;
-    }
-    if (res.granted) {
-      setStatusMessage('Notifications and playback notification channel are enabled.');
-    } else if (res.status === 'permanently_denied') {
-      await openBackgroundNotificationSettings(false);
-      setStatusMessage('Notification permission was denied. Opened Android notification settings.');
-    } else {
-      setStatusMessage('Notifications remain disabled. Enable them in Android Settings to show media controls.');
-    }
+    // Open one screen only. Older APKs read MediaController off-thread in
+    // requestNotificationPermission, so never invoke that bridge from this UI.
+    const channelOnly = capabilities?.notificationsEnabled === true && capabilities.channelEnabled === false;
+    const opened = await openBackgroundNotificationSettings(channelOnly);
+    if (!opened) setStatusMessage('Open Android Settings → Apps → RELAX → Notifications.');
   };
 
   const handleBatterySettings = async () => {

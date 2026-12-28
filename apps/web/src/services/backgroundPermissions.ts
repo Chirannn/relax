@@ -219,45 +219,22 @@ export async function runBackgroundPlaybackTest(): Promise<{
   message: string;
   snapshot: BackgroundCapabilitySnapshot;
 }> {
-  const plugin = getNativeAudioPlugin();
-  if (!plugin || typeof plugin.testBackgroundPlayback !== 'function') {
-    const snapshot = await getBackgroundCapabilities();
-    return {
-      ok: false,
-      message: snapshot.isNativeAndroid
-        ? 'Native Media3 test endpoint unavailable in this APK build.'
-        : 'Native Android Media3 is only available inside the RELAX Android app.',
-      snapshot,
-    };
-  }
-
-  try {
-    const res = await plugin.testBackgroundPlayback();
-    const snapshot = mapNativeCapabilities(res);
-    const ready = Boolean(res.ok && res.serviceRunning && res.controllerReady);
-    const message = ready
-      ? res.notificationsEnabled && res.channelEnabled
-        ? 'Media3 foreground service, controller, and playback notification channel are ready.'
-        : 'Media3 service is running, but notifications or playback channel are disabled.'
-      : 'Media3 controller could not confirm active foreground service binding.';
-    recordPlaybackDiagnostic({
-      event: 'BACKGROUND_TEST',
-      engine: 'native_media3',
-      nativePluginAvailable: true,
-      reason: message,
-    });
-    return { ok: ready, message, snapshot };
-  } catch (err) {
-    const snapshot = await getBackgroundCapabilities();
-    const message = err instanceof Error ? err.message : 'Background playback test failed';
-    recordPlaybackDiagnostic({
-      event: 'BACKGROUND_TEST',
-      engine: 'native_media3',
-      nativePluginAvailable: Boolean(getNativeAudioPlugin()),
-      reason: message,
-    });
-    return { ok: false, message, snapshot };
-  }
+  // Read only. Older APKs start a foreground service even when no track is queued.
+  const snapshot = await getBackgroundCapabilities();
+  const ok = Boolean(snapshot.controllerReady && snapshot.nativeIsPlaying &&
+    snapshot.mediaItemCount && snapshot.activeNotificationVisible);
+  const message = !snapshot.isNativeAndroid
+    ? 'Open RELAX on Android to check playback.'
+    : !snapshot.nativeIsPlaying
+      ? 'Play a local song first, then check again.'
+      : ok
+        ? 'Android is playing audio and the media notification is active.'
+        : 'Playback controls are not active yet. Check Android notification settings.';
+  recordPlaybackDiagnostic({
+    event: 'BACKGROUND_TEST', engine: 'native_media3',
+    nativePluginAvailable: Boolean(getNativeAudioPlugin()), reason: message,
+  });
+  return { ok, message, snapshot };
 }
 
 export async function shouldShowBackgroundSetupModal(): Promise<boolean> {

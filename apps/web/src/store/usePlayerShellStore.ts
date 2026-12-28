@@ -290,11 +290,6 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
                 ? 'YouTube embedded player requires foreground visibility'
                 : undefined,
           });
-          if (isYouTubeTrack(active) && get().isPlaying) {
-            set({
-              statusNotice: 'YouTube playback requires RELAX in the foreground. Position saved.',
-            });
-          }
         }
       } else if (document.visibilityState === 'visible') {
         if (active) {

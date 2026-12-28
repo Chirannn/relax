@@ -168,13 +168,15 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     expect(screen.getByText('Background playback support for current song')).toBeTruthy();
     expect(screen.getAllByText('Unknown').length).toBeGreaterThan(0);
 
+    expect(mocks.openNotificationSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Enable Notifications' }));
+    await waitFor(() => expect(mocks.openNotificationSettings).toHaveBeenCalledTimes(1));
+    expect(mocks.requestNotificationPermission).not.toHaveBeenCalled();
+    expect(mocks.openBatteryOptimizationSettings).not.toHaveBeenCalled();
+
     fireEvent.click(screen.getByRole('button', { name: 'Test Background Playback' }));
-    await waitFor(() => {
-      expect(mocks.testBackgroundPlayback).toHaveBeenCalledTimes(1);
-    });
-    expect(
-      screen.getByText('Media3 foreground service, controller, and playback notification channel are ready.'),
-    ).toBeTruthy();
+    expect(await screen.findByText('Play a local song first, then check again.')).toBeTruthy();
+    expect(mocks.testBackgroundPlayback).not.toHaveBeenCalled();
   });
 
   it('rejects a retired provider before fetching or starting native playback', () => {

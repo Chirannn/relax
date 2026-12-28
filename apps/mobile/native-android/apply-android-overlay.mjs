@@ -138,3 +138,71 @@ if (fs.existsSync(mainActivityJava)) {
 }
 
 console.log('Applied Android Media3 & Updater overlay successfully.');
+
+// Generated after cap sync, including clean CI builds. Match the white disc in SplashScreen.tsx.
+const resRoot = path.join(appSrcDir, 'res');
+const xmlNS = 'xmlns:android="http://schemas.android.com/apk/res/android"';
+function resource(name, xml) {
+  const output = path.join(resRoot, name);
+  fs.mkdirSync(path.dirname(output), { recursive: true });
+  fs.writeFileSync(output, xml.trim() + '\n');
+}
+for (const dir of fs.readdirSync(resRoot)) {
+  const stale = dir.startsWith('drawable') ? ['splash.png', 'ic_launcher_foreground.xml', 'ic_launcher_background.xml']
+    : dir.startsWith('mipmap') ? ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'] : [];
+  for (const name of stale) fs.rmSync(path.join(resRoot, dir, name), { force: true });
+}
+const black = '#FF000000';
+const white = '#FFFFFFFF';
+function circle(radius) {
+  return `M${54-radius},54a${radius},${radius} 0,1 0,${radius*2},0a${radius},${radius} 0,1 0,-${radius*2},0Z`;
+}
+function disc(dp, radius, legacy = false) {
+  const k = radius / 24;
+  return `<vector ${xmlNS} android:width="${dp}dp" android:height="${dp}dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    ${legacy ? `<path android:fillColor="${black}" android:pathData="${circle(53)}"/>` : ''}
+    <path android:fillColor="${white}" android:pathData="${circle(radius)}"/>
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="${k}" android:scaleY="${k}">
+        <path android:fillColor="${black}" android:pathData="${circle(11)}"/>
+        <path android:fillColor="${white}" android:pathData="${circle(9)}"/>
+        <path android:fillColor="${black}" android:pathData="${circle(3)}"/>
+        <path android:fillColor="${white}" android:pathData="${circle(1)}"/>
+        <path android:strokeColor="${black}" android:strokeWidth="2" android:strokeLineCap="round"
+            android:pathData="M48,54c0,-1.7 0.7,-3.2 1.8,-4.2 M60,54c0,1.7 -0.7,3.2 -1.8,4.2"/>
+    </group>
+</vector>`;
+}
+resource('values/ic_launcher_background.xml', `<resources><color name="ic_launcher_background">${black}</color></resources>`);
+resource('drawable/relax_foreground.xml', disc(108, 31));
+resource('drawable/relax_start.xml', disc(80, 54));
+resource('drawable/relax_system_start.xml', disc(288, 15));
+resource('drawable/splash.xml', `<layer-list ${xmlNS}>
+    <item android:drawable="@android:color/black"/>
+    <item android:gravity="center" android:width="80dp" android:height="80dp" android:drawable="@drawable/relax_start"/>
+</layer-list>`);
+for (const name of ['ic_launcher','ic_launcher_round']) {
+  resource('mipmap/' + name + '.xml', disc(48, 42, true));
+  resource('mipmap-anydpi-v26/' + name + '.xml', `<adaptive-icon ${xmlNS}>
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/relax_foreground"/>
+</adaptive-icon>`);
+}
+const themes = path.join(resRoot, 'values/styles.xml');
+const baseThemes = fs.readFileSync(themes, 'utf8');
+const launch = /<style name="AppTheme\.NoActionBarLaunch"[^>]*>[\s\S]*?<\/style>/;
+if (!launch.test(baseThemes)) throw Error('Missing Android launch style');
+const launchStyle = `<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="windowSplashScreenBackground">@android:color/black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/relax_system_start</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>`;
+fs.writeFileSync(themes, baseThemes.replace(launch, launchStyle)
+  .replace(/<item name="android:background">@null<\/item>(?:\s*<item name="android:windowBackground">@android:color\/black<\/item>)*/, '<item name="android:background">@null</item>\n        <item name="android:windowBackground">@android:color/black</item>'));
+resource('values-v31/relax_launch.xml', '<resources>\n    ' + launchStyle.replace('</style>',
+  `    <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/relax_system_start</item>
+    </style>`) + '\n</resources>');

@@ -28,7 +28,6 @@ import { catalogService } from '../../services/catalogService';
 import { refreshActiveRoute } from '../../services/refreshManager';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useMediaSession } from '../../hooks/useMediaSession';
-import { BackgroundSetupModal } from './BackgroundSetupModal';
 import { useAppShellStore } from '../../store/useAppShellStore';
 import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -444,7 +443,6 @@ export function AppShell() {
 
       <FullPlayerModal />
       <GuestMigrationModal />
-      <BackgroundSetupModal />
       <QueueDrawer />
       <LyricsDrawerAndModal />
 

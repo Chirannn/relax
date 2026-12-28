@@ -5,15 +5,15 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_list_providers_includes_background_capable_and_youtube() -> None:
+def test_list_providers_only_youtube() -> None:
     resp = client.get("/api/v1/streaming/providers")
     assert resp.status_code == 200
     providers = resp.json()
     ids = {p["id"] for p in providers}
-    assert ids == {"audius", "internet_archive", "spotify", "youtube"}
+    assert ids == {"youtube"}
 
     # Unwanted or unconfigured providers must not be present or toggleable
-    for removed in ("jamendo", "apple_music"):
+    for removed in ("jamendo", "apple_music", "audius", "internet_archive", "spotify"):
         assert removed not in ids
         toggle_removed = client.post(
             f"/api/v1/streaming/providers/{removed}/toggle",
@@ -30,3 +30,8 @@ def test_toggle_youtube_and_clear_cache() -> None:
     resp = client.delete("/api/v1/streaming/cache")
     assert resp.status_code == 200
     assert "clearedEntries" in resp.json()
+    assert client.post("/api/v1/streaming/providers/youtube/toggle", json={"enabled": True}).status_code == 200
+
+
+def test_no_spotify_router() -> None:
+    assert client.get("/api/v1/spotify/status").status_code == 404

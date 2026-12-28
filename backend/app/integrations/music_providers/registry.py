@@ -3,7 +3,6 @@ import time
 from dataclasses import dataclass
 
 from app.core.config import get_settings
-from app.integrations.music_providers.audius import AudiusProvider
 from app.integrations.music_providers.base import (
     BaseMusicProvider,
     NormalizedTrack,
@@ -11,8 +10,6 @@ from app.integrations.music_providers.base import (
     ProviderSummarySchema,
     StreamResolutionSchema,
 )
-from app.integrations.music_providers.internet_archive import InternetArchiveProvider
-from app.integrations.music_providers.spotify import SpotifyProvider
 from app.integrations.music_providers.youtube import YouTubeProvider
 
 
@@ -23,39 +20,14 @@ class _CacheEntry:
 
 
 class ProviderRegistryService:
-    """Authoritative online music provider registry prioritizing background-capable sources."""
+    """Authoritative online music provider registry for YouTube music search."""
 
     def __init__(self) -> None:
         settings = get_settings()
-        self.audius = AudiusProvider()
-        self.internet_archive = InternetArchiveProvider()
-        self.spotify = SpotifyProvider(
-            client_id=settings.spotify_client_id,
-            client_secret=settings.spotify_client_secret,
-        )
         self.youtube = YouTubeProvider(api_key=settings.youtube_api_key)
-        self._providers: dict[str, BaseMusicProvider] = {
-            "audius": self.audius,
-            "internet_archive": self.internet_archive,
-            "spotify": self.spotify,
-            "youtube": self.youtube,
-        }
-        self._enabled: dict[str, bool] = {
-            "audius": True,
-            "internet_archive": True,
-            "spotify": self.spotify.is_configured or self.spotify.is_user_connected,
-            "youtube": True,
-        }
-        self._status: dict[str, str] = {
-            "audius": "connected",
-            "internet_archive": "connected",
-            "spotify": (
-                "connected"
-                if (self.spotify.is_configured or self.spotify.is_user_connected)
-                else "configuration_required"
-            ),
-            "youtube": "connected",
-        }
+        self._providers: dict[str, BaseMusicProvider] = {"youtube": self.youtube}
+        self._enabled = {"youtube": True}
+        self._status = {"youtube": "connected"}
         self._latencies: dict[str, int | None] = {}
         self._cache: dict[str, _CacheEntry] = {}
         self._cache_ttl_sec = 300.0
@@ -77,11 +49,6 @@ class ProviderRegistryService:
             )
         return items
 
-    def refresh_spotify_registration(self) -> None:
-        active = self.spotify.is_configured or self.spotify.is_user_connected
-        self._enabled["spotify"] = active
-        self._status["spotify"] = "connected" if active else "configuration_required"
-
     def refresh_youtube_registration(self) -> None:
         active = self.youtube.is_configured
         self._enabled["youtube"] = active
@@ -91,6 +58,7 @@ class ProviderRegistryService:
         if provider_id not in self._providers:
             return None
         self._enabled[provider_id] = enabled
+        self.clear_cache()
         return next((p for p in self.list_providers() if p.id == provider_id), None)
 
     async def check_health(self, provider_id: str) -> ProviderHealthResult:
@@ -99,7 +67,7 @@ class ProviderRegistryService:
             return ProviderHealthResult(
                 providerId=provider_id,
                 status="unsupported",
-                message="Only Spotify and YouTube are supported online music providers.",
+                message="YouTube is the only online music provider.",
             )
         res = await provider.check_health()
         self._status[provider_id] = res.status
@@ -136,8 +104,6 @@ class ProviderRegistryService:
             return [], []
 
         async def _run_provider_search(provider: BaseMusicProvider) -> list[NormalizedTrack]:
-            if isinstance(provider, SpotifyProvider):
-                return await provider.search_tracks(clean_q, limit=limit, offset=offset)
             if offset > 0:
                 return []
             return await provider.search_tracks(clean_q, limit=limit)
@@ -159,8 +125,6 @@ class ProviderRegistryService:
                 tracks.extend(res)
 
         if tracks:
-            # Prioritize background-capable direct audio sources before foreground-only YouTube embeds
-            tracks.sort(key=lambda t: 1 if (t.providerId == "youtube" or t.audioFormat == "youtube_iframe") else 0)
             self._cache[cache_key] = _CacheEntry(tracks=tracks, expires_at=now + self._cache_ttl_sec)
         return tracks, failed
 

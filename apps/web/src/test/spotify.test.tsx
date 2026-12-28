@@ -5,14 +5,14 @@ import { ExplorePage } from '../pages/ExplorePage';
 import { useSpotifyStore } from '../store/useSpotifyStore';
 
 describe('RELAX v1.1.0 Spotify Catalog Expansion & New Releases', () => {
-  it('renders Spotify New Releases section with market selector on ExplorePage', () => {
+  it('keeps removed catalog controls off Explore', () => {
     render(
       <MemoryRouter>
         <ExplorePage />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Spotify New Releases/i)).toBeInTheDocument();
-    expect(screen.getByLabelText('Spotify Market')).toBeInTheDocument();
+    expect(screen.queryByText(/Spotify New Releases/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Spotify Market')).not.toBeInTheDocument();
   });
 
   it('tracks market selection and rate-limit-safe refresh interval in useSpotifyStore', () => {

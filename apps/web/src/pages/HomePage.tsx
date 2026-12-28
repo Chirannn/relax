@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { EyeOff, Play, Radio, RefreshCw, Shuffle } from 'lucide-react';
+import { EyeOff, Radio, RefreshCw, Shuffle } from 'lucide-react';
 import { toSharedTrack } from '@relax/local-music';
 import { Badge, Button, Container, IconButton, Panel, Section, Spinner, Stack } from '@relax/ui';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { composeHomeSections } from '../services/homeCompositionService';
-import { isNativeMobileRuntime } from '../services/nativeAudioBridge';
 import { useAuthStore } from '../store/useAuthStore';
 import { useDiscoveryStore } from '../store/useDiscoveryStore';
 import { useLocalMusicStore } from '../store/useLocalMusicStore';
@@ -69,7 +68,7 @@ export function HomePage() {
   const { homeSections, homeLoading, homeError, activeRadioLabel, loadHomeDiscovery, startRadio, exitRadio, hideTrack } =
     useDiscoveryStore();
   const { tracks: localTracks, init: initLocal } = useLocalMusicStore();
-  const { currentTrack, isPlaying, playCollection, playShuffledMix } = usePlayerShellStore();
+  const { currentTrack, isPlaying, playShuffledMix } = usePlayerShellStore();
   const {
     dailyMixes,
     madeForYou,
@@ -108,6 +107,12 @@ export function HomePage() {
     fetchPersonalizedForPreferences,
   ]);
 
+  const [preferLocal, setPreferLocal] = useState(false);
+  const ranked = dailyMixes[0]?.tracks ?? [];
+  const localMix = ranked.filter((t) => t.sourceType === 'local' || t.sourceType === 'offline_licensed');
+  const onlineMix = ranked.filter((t) => t.providerId === 'youtube' || t.audioFormat === 'youtube_iframe');
+  const localMode = onlineMix.length === 0 || (preferLocal && localMix.length > 0);
+  const mixTracks = localMode ? localMix : onlineMix;
   const recentHistory = playbackController.history.getEntries().slice(0, 8);
   const allDiscoveryTracks = homeSections.flatMap((s) => s.tracks);
   const composed = composeHomeSections({
@@ -157,29 +162,6 @@ export function HomePage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {madeForYou.length > 0 && (
-              <>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  leftIcon={<Play className="h-3.5 w-3.5 fill-current" />}
-                  onClick={() => playCollection(madeForYou.map((item) => item.track), 0)}
-                >
-                  Play Mix
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<Shuffle className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    const tracks = madeForYou.map((item) => item.track).sort(() => Math.random() - 0.5);
-                    playCollection(tracks, 0);
-                  }}
-                >
-                  Shuffle
-                </Button>
-              </>
-            )}
             <Button
               variant="ghost"
               size="sm"
@@ -321,22 +303,14 @@ export function HomePage() {
           )
         )}
 
-        {dailyMixes.length === 0 && isNativeMobileRuntime() && (personalizedTracks.length > 0 || homeSections.length > 0) && (
+        {mixTracks.length === 0 && (personalizedTracks.length > 0 || homeSections.length > 0) && (
           <Section title="Daily Mix">
-            <Panel className="border-white/[0.12] bg-[#0B0B0B] p-4 sm:p-5">
-              <p className="text-sm font-medium text-relax-text">
-                No background-capable Daily Mix tracks available yet
-              </p>
-              <p className="text-xs text-relax-text-secondary mt-1">
-                Foreground-only YouTube tracks are excluded from background Daily Mix on Android. Import local music or play Audius / Internet Archive tracks to build your background Daily Mix.
-              </p>
-            </Panel>
+            <Panel>Choose favorite artists or import local music to personalize your mix.</Panel>
           </Section>
         )}
 
-        {dailyMixes.length > 0 && (() => {
-          const dailyMix = dailyMixes[0];
-          const artworks = dailyMix.tracks
+        {mixTracks.length > 0 && (() => {
+          const artworks = mixTracks
             .map((t) => t.artworkUrl ?? t.album?.artworkUrl)
             .filter((u): u is string => Boolean(u))
             .slice(0, 4);
@@ -369,18 +343,23 @@ export function HomePage() {
                         Daily Mix
                       </h3>
                       <p className="text-xs sm:text-sm text-relax-text-secondary">
-                        Made for you
+                        {localMode ? 'Local music · Screen-off listening' : 'YouTube · Keep RELAX open'}
                       </p>
                       <p className="text-xs text-relax-text-muted mt-1">
-                        {dailyMix.tracks.length} {dailyMix.tracks.length === 1 ? 'track' : 'tracks'}
+                        {mixTracks.length} {mixTracks.length === 1 ? 'track' : 'tracks'}
                       </p>
                     </div>
                   </div>
+                  {onlineMix.length > 0 && localMix.length > 0 && (
+                    <Button variant="outline" size="sm" onClick={() => setPreferLocal(!localMode)}>
+                      {localMode ? 'Use YouTube' : 'Use local music'}
+                    </Button>
+                  )}
                   <Button
                     variant="primary"
                     size="sm"
                     className="shrink-0 rounded-full gap-2 self-start sm:self-center"
-                    onClick={() => playShuffledMix(dailyMix.tracks)}
+                    onClick={() => playShuffledMix(mixTracks)}
                   >
                     <Shuffle className="h-4 w-4" aria-hidden="true" />
                     Play Mix

@@ -23,11 +23,11 @@ def test_explore_taxonomy() -> None:
 def test_trending_and_feedback_filtering_with_mocked_provider() -> None:
     sample_tracks = [
         NormalizedTrack(
-            id="spotify:trk_101",
+            id="youtube:trk_101",
             title="Munbe Vaa",
-            artists=[NormalizedArtistSummary(id="spotify:artist:arr", name="A. R. Rahman")],
+            artists=[NormalizedArtistSummary(id="youtube:artist:arr", name="A. R. Rahman")],
             durationMs=290000,
-            providerId="spotify",
+            providerId="youtube",
             providerTrackId="trk_101",
             streamType="full",
             isPlayable=True,
@@ -45,7 +45,7 @@ def test_trending_and_feedback_filtering_with_mocked_provider() -> None:
     ]
 
     with (
-        patch.dict(provider_registry._enabled, {"spotify": True, "youtube": True}),
+        patch.dict(provider_registry._enabled, {"youtube": True}),
         patch.object(
             provider_registry,
             "search",
@@ -56,7 +56,7 @@ def test_trending_and_feedback_filtering_with_mocked_provider() -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["available"] is True
-        assert data["source"] == "spotify+youtube"
+        assert data["source"] == "youtube"
         assert len(data["tracks"]) == 2
 
         hidden_id = data["tracks"][0]["id"]

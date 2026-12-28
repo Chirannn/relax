@@ -180,6 +180,7 @@ public class RelaxMediaService extends MediaSessionService {
 
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
+        RelaxBubble.hide();
         persistPlaybackSnapshot();
         Player activePlayer = mediaSession != null ? mediaSession.getPlayer() : player;
         if (activePlayer == null || !activePlayer.getPlayWhenReady() || activePlayer.getMediaItemCount() == 0) {

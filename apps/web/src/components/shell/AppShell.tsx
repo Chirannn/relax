@@ -65,9 +65,9 @@ const LIBRARY_SHORTCUTS = [
 ] as const;
 
 const SOURCE_FILTERS = [
-  { id: 'all', label: 'All Sources' },
+  { id: 'all', label: 'YouTube + local' },
   { id: 'local', label: 'Local Only' },
-  { id: 'online', label: 'Online Only' },
+  { id: 'online', label: 'YouTube only' },
 ] as const;
 
 export function AppShell() {
@@ -345,6 +345,7 @@ export function AppShell() {
         </div>
       </header>
 
+      <YouTubeAudioHost />
       {/* Main Scrollable Content with Smart Pull-to-Refresh */}
       <main
         ref={mainRef}
@@ -441,7 +442,6 @@ export function AppShell() {
       {/* Persistent Player Shell */}
       <PlayerBar />
 
-      <YouTubeAudioHost />
       <FullPlayerModal />
       <GuestMigrationModal />
       <BackgroundSetupModal />

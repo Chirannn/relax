@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Divider } from '@relax/ui';
 import {
   getBackgroundCapabilities,
+  setFloatingShortcut,
   openBackgroundAppSettings,
   openBackgroundBatterySettings,
   openBackgroundNotificationSettings,
@@ -89,6 +90,20 @@ export function BackgroundPlaybackSection() {
       ? 'Background playback eligible'
       : 'Foreground only (YouTube policy)';
 
+  const [changingBubble, setChangingBubble] = useState(false);
+  const changeBubble = async (enabled: boolean) => {
+    setChangingBubble(true);
+    setStatusMessage(null);
+    try {
+      await setFloatingShortcut(enabled);
+      await refreshCapabilities();
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : 'Could not change the shortcut.');
+    } finally {
+      setChangingBubble(false);
+    }
+  };
+
   const handleEnableNotifications = async () => {
     setStatusMessage(null);
     const res = await requestBackgroundNotificationPermission(true);
@@ -157,6 +172,48 @@ export function BackgroundPlaybackSection() {
           </div>
           {capabilities?.isVivo && <Badge variant="outline">Vivo / Funtouch OS</Badge>}
         </div>
+
+        {typeof capabilities?.bubbleEnabled === 'boolean' && (
+          <div className="border border-relax-border rounded-xl p-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="grid place-items-center w-10 h-10 rounded-full border border-white bg-black text-white font-bold">R</span>
+              <div>
+                <p className="font-semibold">Floating RELAX</p>
+                <p className="text-xs text-relax-text-secondary" role="status">
+                  {!capabilities.bubbleEnabled ? 'Off' : capabilities.bubbleAllowed ? 'On' : 'Permission needed'}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-relax-text-secondary">
+              Show a small shortcut over other apps when you leave RELAX. Drag it to either edge,
+              tap to return, or swipe RELAX away in Recents to dismiss it.
+            </p>
+            {!capabilities.bubbleAllowed && (
+              <p className="text-xs">Choose RELAX in Android settings and allow Display over other apps.</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {(!capabilities.bubbleEnabled || !capabilities.bubbleAllowed) && (
+                <Button size="sm" disabled={changingBubble} onClick={() => void changeBubble(true)}>
+                  {capabilities.bubbleEnabled ? 'Open permission settings' : 'Enable floating shortcut'}
+                </Button>
+              )}
+              {capabilities.bubbleEnabled && (
+                <Button variant="outline" size="sm" disabled={changingBubble} onClick={() => void changeBubble(false)}>
+                  Turn off shortcut
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        {capabilities?.isNativeAndroid && (
+          <div className="space-y-1">
+            <p className="font-semibold">Notification player</p>
+            <p className="text-xs text-relax-text-secondary">
+              Play a local song and pull down the notification shade to pause, resume or skip
+              through your queue. YouTube playback pauses when you leave RELAX.
+            </p>
+          </div>
+        )}
 
         <div className="border border-relax-border p-3 space-y-2 text-xs">
           <div className="flex justify-between gap-2">

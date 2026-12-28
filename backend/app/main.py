@@ -20,7 +20,6 @@ from app.api.v1.spoken_audio import (
     podcasts_router,
     spoken_audio_router,
 )
-from app.api.v1.spotify import spotify_router
 from app.api.v1.streaming import router as streaming_router
 from app.api.v1.sync import connect_router, sync_router
 from app.api.v1.users import users_router
@@ -58,7 +57,6 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router, prefix=settings.api_v1_prefix)
     application.include_router(streaming_router, prefix=settings.api_v1_prefix)
-    application.include_router(spotify_router, prefix=settings.api_v1_prefix)
     application.include_router(youtube_router, prefix=settings.api_v1_prefix)
     application.include_router(discovery_router, prefix=settings.api_v1_prefix)
     application.include_router(library_router, prefix=settings.api_v1_prefix)

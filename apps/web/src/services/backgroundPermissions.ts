@@ -10,6 +10,8 @@ const BACKGROUND_SETUP_DISMISSED_KEY = 'relax.backgroundSetup.dismissed.v1';
 const BACKGROUND_SETUP_CHOICE_KEY = 'relax.backgroundSetup.choice.v1';
 
 export interface BackgroundCapabilitySnapshot {
+  bubbleEnabled?: boolean;
+  bubbleAllowed?: boolean;
   isNativeAndroid: boolean;
   sdkInt: number | null;
   manufacturer: string;
@@ -61,6 +63,8 @@ export function markBackgroundSetupHandled(choice: 'enabled' | 'later'): void {
 function mapNativeCapabilities(cap: NativeBackgroundCapabilities): BackgroundCapabilitySnapshot {
   return {
     isNativeAndroid: true,
+    bubbleEnabled: cap.bubbleEnabled,
+    bubbleAllowed: cap.bubbleAllowed,
     sdkInt: typeof cap.sdkInt === 'number' ? cap.sdkInt : null,
     manufacturer: cap.manufacturer ?? '',
     brand: cap.brand ?? '',
@@ -267,4 +271,10 @@ export async function shouldShowBackgroundSetupModal(): Promise<boolean> {
     cap.channelEnabled === false ||
     cap.ignoringBatteryOptimizations === false
   );
+}
+
+export async function setFloatingShortcut(enabled: boolean): Promise<void> {
+  const plugin = getNativeAudioPlugin();
+  if (!plugin?.setFloatingShortcut) throw new Error('Update the RELAX Android app first.');
+  await plugin.setFloatingShortcut({ enabled });
 }

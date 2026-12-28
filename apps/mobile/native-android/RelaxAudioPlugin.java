@@ -60,6 +60,45 @@ public class RelaxAudioPlugin extends Plugin {
         connectController();
     }
 
+    @Override
+    protected void handleOnStart() {
+        super.handleOnStart();
+        RelaxBubble.hide();
+    }
+
+    @Override
+    protected void handleOnStop() {
+        super.handleOnStop();
+        if (getActivity() != null) RelaxBubble.show(getActivity());
+    }
+
+    @PluginMethod
+    public void setFloatingShortcut(PluginCall call) {
+        mainHandler.post(() -> {
+            android.app.Activity owner = getActivity();
+            if (owner == null || owner.isFinishing() || owner.isDestroyed()
+                    || Build.VERSION.SDK_INT < 26 || !owner.hasWindowFocus()) {
+                call.reject("Open RELAX to change the floating shortcut.");
+                return;
+            }
+            boolean enable = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            if (!enable) RelaxBubble.hide();
+            if (enable && !RelaxBubble.allowed(owner)) {
+                try {
+                    Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + owner.getPackageName()));
+                    if (settings.resolveActivity(owner.getPackageManager()) == null) settings.setData(null);
+                    owner.startActivity(settings);
+                } catch (RuntimeException ex) {
+                    call.reject("Open Display over other apps in Android Settings and choose RELAX.");
+                    return;
+                }
+            }
+            RelaxBubble.preferences(owner).edit().putBoolean("enabled", enable).apply();
+            call.resolve();
+        });
+    }
+
     private void startMediaServiceForeground() {
         try {
             Intent intent = new Intent(getContext(), RelaxMediaService.class);
@@ -175,6 +214,8 @@ public class RelaxAudioPlugin extends Plugin {
     ) {
         MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
             .setTitle(title != null && !title.isEmpty() ? title : "RELAX")
+            .setDisplayTitle(title != null && !title.isEmpty() ? title : "RELAX")
+            .setSubtitle(artist != null && !artist.isEmpty() ? artist : "RELAX")
             .setArtist(artist != null ? artist : "")
             .setAlbumTitle(album != null ? album : "");
         if (artworkUrl != null && !artworkUrl.isEmpty()) {
@@ -300,6 +341,10 @@ public class RelaxAudioPlugin extends Plugin {
         res.put("channelEnabled", channelEnabled);
         res.put("channelImportance", getChannelImportance(ctx));
         res.put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizationsInternal(ctx));
+        if (Build.VERSION.SDK_INT >= 26) {
+            res.put("bubbleEnabled", RelaxBubble.preferences(ctx).getBoolean("enabled", false));
+            res.put("bubbleAllowed", RelaxBubble.allowed(ctx));
+        }
         res.put("serviceRunning", RelaxMediaService.isServiceRunning());
         res.put("controllerReady", controller != null);
 
@@ -308,7 +353,15 @@ public class RelaxAudioPlugin extends Plugin {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
                 try {
-                    activeNotificationVisible = nm.getActiveNotifications().length > 0;
+                    for (android.service.notification.StatusBarNotification entry : nm.getActiveNotifications()) {
+                        android.app.Notification n = entry.getNotification();
+                        if (Build.VERSION.SDK_INT >= 26
+                                ? NOTIFICATION_CHANNEL_ID.equals(n.getChannelId())
+                                : n.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)) {
+                            activeNotificationVisible = true;
+                            break;
+                        }
+                    }
                 } catch (Exception ignored) {
                 }
             }
@@ -745,6 +798,7 @@ public class RelaxAudioPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        RelaxBubble.hide();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
             controllerFuture = null;

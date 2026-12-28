@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ExternalLink, History, Trash2 } from 'lucide-react';
+import { History, Trash2 } from 'lucide-react';
 import type { SearchResults, Track } from '@relax/shared-types';
 import {
   Badge,
@@ -12,15 +12,12 @@ import {
   Stack,
   Tabs,
   TrackCard,
-  TrackRow,
 } from '@relax/ui';
 import { TrackActionsMenu } from '../components/library/TrackActionsMenu';
 import { ScatteredTrackGrid } from '../components/media/ScatteredTrackGrid';
 import { catalogService } from '../services/catalogService';
 import { useAppShellStore } from '../store/useAppShellStore';
 import { usePlayerShellStore } from '../store/usePlayerShellStore';
-import { useStreamingStore } from '../store/useStreamingStore';
-import { useSpotifyStore } from '../store/useSpotifyStore';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'All' },
@@ -46,23 +43,7 @@ export function SearchPage() {
   const [results, setResults] = useState<SearchResults | null>(null);
 
   const { searchHistory, addSearchHistory, clearSearchHistory, sourceFilter, setSourceFilter } = useAppShellStore();
-  const { providers, fetchProviders, providersError, loadingProviders } = useStreamingStore();
-  const [selectedProvider, setSelectedProvider] = useState('');
-  const providerId = sourceFilter === 'online' ? selectedProvider : '';
-  const selected = providers.find((item) => item.id === providerId);
-  useEffect(() => { void fetchProviders(); }, [fetchProviders]);
-  useEffect(() => {
-    if (sourceFilter !== 'online') setSelectedProvider('');
-  }, [sourceFilter]);
   const { currentTrack, isPlaying, selectTrack, togglePlayPause } = usePlayerShellStore();
-  const {
-    searchTracks: spotifyTracks,
-    searchTotal: spotifyTotal,
-    searchHasMore: spotifyHasMore,
-    loading: spotifyLoading,
-    searchCatalog: searchSpotifyCatalog,
-  } = useSpotifyStore();
-
   useEffect(() => {
     const qParam = searchParams.get('q') ?? '';
     setQuery(qParam);
@@ -79,7 +60,7 @@ export function SearchPage() {
     setLoading(true);
     setError(null);
     catalogService
-      .search(qParam, controller.signal, sourceFilter, providerId || undefined)
+      .search(qParam, controller.signal, sourceFilter)
       .then((res) => {
         if (!controller.signal.aborted) {
           setProviderConnected(res.providerConnected);
@@ -101,7 +82,7 @@ export function SearchPage() {
     return () => {
       controller.abort();
     };
-  }, [searchParams, sourceFilter, providerId, addSearchHistory]);
+  }, [searchParams, sourceFilter, addSearchHistory]);
 
   const submitQuery = (q: string) => {
     const trimmed = q.trim();
@@ -175,33 +156,8 @@ export function SearchPage() {
             </div>
           )}
           <p className="text-sm text-relax-text-secondary">
-            No matching {activeCategory === 'all' ? 'tracks' : activeCategory}{selected ? ' from ' + selected.name : ''} found for &ldquo;{query}&rdquo;.
+            No matching {activeCategory === 'all' ? 'tracks' : activeCategory} found for &ldquo;{query}&rdquo;.
           </p>
-          {sourceFilter !== 'local' && !providerId && (
-            <div className="space-y-3 mt-2">
-              <p className="text-xs text-relax-text-muted">
-                Zero-Credential Mode: Search directly on YouTube Music or paste any YouTube / YouTube Music song or playlist URL below to play in RELAX.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={`https://music.youtube.com/search?q=${encodeURIComponent(query)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded border border-relax-border bg-relax-bg-secondary px-3 py-1.5 text-xs text-relax-text hover:bg-relax-hover"
-                >
-                  Search &ldquo;{query}&rdquo; on YouTube Music <ExternalLink className="h-3 w-3" />
-                </a>
-                <a
-                  href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${query} official music`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded border border-relax-border bg-relax-bg-secondary px-3 py-1.5 text-xs text-relax-text hover:bg-relax-hover"
-                >
-                  Search on YouTube <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </div>
-          )}
         </Panel>
       );
     }
@@ -234,10 +190,10 @@ export function SearchPage() {
         )}
 
         {(activeCategory === 'all' || activeCategory === 'songs') && onlineTracks.length > 0 && (
-          <Section title="Online Streaming" action={<Badge variant="outline">Stream ({onlineTracks.length})</Badge>}>
+          <Section title="YouTube" action={<Badge variant="outline">Stream ({onlineTracks.length})</Badge>}>
             <ScatteredTrackGrid
               tracks={onlineTracks}
-              providerNames={Object.fromEntries(providers.map((item) => [item.id, item.name]))}
+              providerNames={{ youtube: 'YouTube' }}
               renderAction={(track) => <TrackActionsMenu track={track} />}
             />
           </Section>
@@ -253,31 +209,18 @@ export function SearchPage() {
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="search-provider" className="text-sm">Music source</label>
           <select id="search-provider" className="max-w-full rounded-lg border border-white/20 bg-black px-3 py-2 text-sm text-white"
-            value={providerId || sourceFilter}
+            value={sourceFilter}
             onChange={(event) => {
               const value = event.target.value;
               if (value === 'all' || value === 'local' || value === 'online') {
-                setSelectedProvider('');
                 setSourceFilter(value);
-              } else {
-                setSelectedProvider(value);
-                setSourceFilter('online');
+                setActiveCategory('all');
               }
-              setActiveCategory('all');
             }}>
-            <option value="all">All sources</option>
+            <option value="all">YouTube + local</option>
             <option value="local">Local only</option>
-            <option value="online">All online</option>
-            {providers.map((item) => (
-              <option key={item.id} value={item.id} disabled={!item.enabled}>
-                {item.name}{item.enabled ? '' : ' (disabled)'}
-              </option>
-            ))}
+            <option value="online">YouTube only</option>
           </select>
-          <Button size="sm" variant="ghost" disabled={loadingProviders} onClick={() => void fetchProviders()}>
-            {loadingProviders ? 'Refreshing…' : 'Refresh sources'}
-          </Button>
-          {providersError && <p role="alert" className="w-full text-sm">{providersError}</p>}
         </div>
 
         {searchHistory.length > 0 && (
@@ -315,41 +258,6 @@ export function SearchPage() {
           }))}
         />
 
-        {!providerId && sourceFilter !== 'local' && spotifyTracks.length > 0 && (
-          <Section
-            title="Spotify Catalog Results"
-            subtitle={`${spotifyTracks.length} of ${spotifyTotal} results`}
-            action={
-              spotifyHasMore ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={spotifyLoading}
-                  onClick={() => void searchSpotifyCatalog(query, true)}
-                >
-                  Load More Results
-                </Button>
-              ) : undefined
-            }
-          >
-            <div className="divide-y divide-relax-border border border-relax-border">
-              {spotifyTracks.map((track, idx) => {
-                const isCurrent = currentTrack?.id === track.id;
-                return (
-                  <TrackRow
-                    key={track.id}
-                    track={track}
-                    index={idx}
-                    isActive={isCurrent}
-                    isPlaying={isCurrent && isPlaying}
-                    onPlay={selectTrack}
-                    onPause={togglePlayPause}
-                  />
-                );
-              })}
-            </div>
-          </Section>
-        )}
       </Stack>
     </Container>
   );

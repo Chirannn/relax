@@ -1,13 +1,23 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.integrations.music_providers.registry import provider_registry
+from app.api.v1 import spotify as legacy
 from app.integrations.music_providers.spotify import (
     SpotifyOAuthSession,
+    SpotifyProvider,
     classify_release_edition,
 )
-from app.main import app
+
+provider_registry = SimpleNamespace(
+    spotify=SpotifyProvider(client_id="", client_secret=""),
+    refresh_spotify_registration=lambda: None,
+)
+app = FastAPI()
+app.include_router(legacy.spotify_router, prefix="/api/v1")
+legacy.provider_registry = provider_registry
 
 client = TestClient(app)
 

@@ -177,7 +177,7 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     ).toBeTruthy();
   });
 
-  it('routes online stream tracks without pre-populated sourceUri to native Media3 via stream resolution', async () => {
+  it('rejects a retired provider before fetching or starting native playback', () => {
     const playMock = vi.fn().mockResolvedValue(undefined);
     const stopMock = vi.fn().mockResolvedValue(undefined);
     installNativeMock();
@@ -185,19 +185,8 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     cap.Plugins.RelaxAudio.play = playMock;
     cap.Plugins.RelaxAudio.stop = stopMock;
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          url: 'https://discoveryprovider.audius.co/v1/tracks/abc123/stream?app_name=RELAX',
-          quality: 'auto',
-          streamType: 'full',
-          providerId: 'audius',
-          providerTrackId: 'abc123',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
-
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'));
+    usePlayerShellStore.setState({ statusNotice: null });
     usePlayerShellStore.getState().selectTrack({
       id: 'audius:abc123',
       title: 'Open Stream Song',
@@ -211,14 +200,38 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
       isPlayable: true,
     });
 
-    await waitFor(() => {
-      expect(playMock).toHaveBeenCalledTimes(1);
-    });
+    expect(usePlayerShellStore.getState().statusNotice).toContain('saved source is unavailable');
+    expect(usePlayerShellStore.getState().currentTrack).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(playMock).not.toHaveBeenCalled();
     expect(stopMock).not.toHaveBeenCalled();
+  });
+
+  it('routes local audio to Android Media3', async () => {
+    const playMock = vi.fn().mockResolvedValue(undefined);
+    const stopMock = vi.fn().mockResolvedValue(undefined);
+    installNativeMock();
+    const cap = (window as unknown as { Capacitor: { Plugins: { RelaxAudio: Record<string, unknown> } } }).Capacitor;
+    cap.Plugins.RelaxAudio.play = playMock;
+    cap.Plugins.RelaxAudio.stop = stopMock;
+
+    usePlayerShellStore.getState().selectTrack({
+      id: 'local:abc123',
+      title: 'Open Stream Song',
+      artists: [{ id: 'local:artist:1', name: 'Indie Artist' }],
+      durationMs: 180000,
+      sourceType: 'local',
+      sourceUri: 'file:///music/test.mp3',
+      providerId: 'local',
+      audioFormat: 'mp3',
+      isPlayable: true,
+    });
+
+    await waitFor(() => expect(playMock).toHaveBeenCalledTimes(1));
+    expect(playMock).toHaveBeenCalledWith(expect.objectContaining({
+      trackId: 'local:abc123', url: 'file:///music/test.mp3',
+    }));
     expect(usePlayerShellStore.getState().activeEngine).toBe('native_media3');
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining('/streaming/tracks/audius/abc123/stream'),
-    );
   });
 
   it('separates foreground/background/native/offline capabilities and excludes YouTube from background Daily Mix', () => {
@@ -238,22 +251,22 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
     expect(ytCaps.isNativeMedia3Compatible).toBe(false);
     expect(ytCaps.isOfflinePlayable).toBe(false);
 
-    const audiusCaps = getSourceCapabilities({
-      id: 'audius:t1',
-      title: 'Audius Song',
+    const localCaps = getSourceCapabilities({
+      id: 'local:t1',
+      title: 'Local Song',
       artists: [{ id: 'a2', name: 'Artist 2' }],
       durationMs: 120000,
-      sourceType: 'stream',
-      sourceUri: '',
-      providerId: 'audius',
+      sourceType: 'local',
+      sourceUri: 'file:///music/t1.mp3',
+      providerId: 'local',
       providerTrackId: 't1',
       audioFormat: 'mp3',
       isPlayable: true,
     });
-    expect(audiusCaps.isPlayableInForeground).toBe(true);
-    expect(audiusCaps.isPlayableInBackground).toBe(true);
-    expect(audiusCaps.isNativeMedia3Compatible).toBe(true);
-    expect(audiusCaps.isOfflinePlayable).toBe(false);
+    expect(localCaps.isPlayableInForeground).toBe(true);
+    expect(localCaps.isPlayableInBackground).toBe(true);
+    expect(localCaps.isNativeMedia3Compatible).toBe(true);
+    expect(localCaps.isOfflinePlayable).toBe(true);
 
     const mix = buildIntelligentMixQueue(
       [
@@ -269,13 +282,13 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
           isPlayable: true,
         },
         {
-          id: 'audius:t1',
-          title: 'Audius Song',
+          id: 'local:t1',
+          title: 'Local Song',
           artists: [{ id: 'a2', name: 'Artist 2' }],
           durationMs: 120000,
-          sourceType: 'stream',
-          sourceUri: '',
-          providerId: 'audius',
+          sourceType: 'local',
+          sourceUri: 'file:///music/t1.mp3',
+          providerId: 'local',
           providerTrackId: 't1',
           audioFormat: 'mp3',
           isPlayable: true,
@@ -285,6 +298,6 @@ describe('backgroundPermissions & Android 11 Vivo support', () => {
       null,
       true,
     );
-    expect(mix.map((t) => t.id)).toEqual(['audius:t1']);
+    expect(mix.map((t) => t.id)).toEqual(['local:t1']);
   });
 });

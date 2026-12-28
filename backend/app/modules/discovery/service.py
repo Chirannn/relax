@@ -181,20 +181,19 @@ class DiscoveryService:
 
         now_iso = datetime.now(UTC).isoformat()
         query = f"{genre} trending music" if genre else "top trending music"
-        spotify_enabled = provider_registry._enabled.get("spotify", False)
         youtube_enabled = provider_registry._enabled.get("youtube", False)
 
-        if not spotify_enabled and not youtube_enabled:
+        if not youtube_enabled:
             return DiscoveryFeedSection(
                 id="trending-now",
                 title="Trending Now",
-                description="Live trending music from Spotify and YouTube.",
+                description="Live trending music from YouTube.",
                 contentType="charts",
                 tracks=[],
-                source="spotify+youtube",
+                source="youtube",
                 updatedAt=now_iso,
                 available=False,
-                error="Configure Spotify or YouTube API credentials to load live trending music.",
+                error="Configure YouTube API credentials to load live trending music.",
             )
 
         try:
@@ -203,10 +202,10 @@ class DiscoveryService:
             section = DiscoveryFeedSection(
                 id="trending-now",
                 title="Trending Now" if not genre else f"Trending in {genre}",
-                description=f"Live {time_range}ly trending music via Spotify & YouTube.",
+                description=f"Live {time_range}ly trending music via YouTube.",
                 contentType="charts",
                 tracks=filtered,
-                source="spotify+youtube",
+                source="youtube",
                 updatedAt=now_iso,
                 available=len(filtered) > 0,
                 error=f"Partial failure: {', '.join(failed)}" if failed else None,
@@ -220,10 +219,10 @@ class DiscoveryService:
             return DiscoveryFeedSection(
                 id="trending-now",
                 title="Trending Now",
-                description="Live trending music from Spotify and YouTube.",
+                description="Live trending music from YouTube.",
                 contentType="charts",
                 tracks=[],
-                source="spotify+youtube",
+                source="youtube",
                 updatedAt=now_iso,
                 available=False,
                 error=str(exc),
@@ -250,7 +249,7 @@ class DiscoveryService:
             description=f"Discovered {category_type} music for {value} from enabled providers.",
             contentType="tracks",
             tracks=filtered,
-            source="multi-provider",
+            source="youtube",
             updatedAt=now_iso,
             available=len(filtered) > 0 or len(failed) == 0,
             error=f"Partial provider failure: {', '.join(failed)}" if failed else None,

@@ -107,26 +107,10 @@ class YouTubePlayerBridge {
     this.visibilityBound = true;
     document.addEventListener('visibilitychange', () => {
       if (!this.shouldKeepPlaying || !this.player || !this.playerReady) return;
-      if (document.visibilityState === 'hidden') {
-        window.setTimeout(() => {
-          if (this.shouldKeepPlaying && this.player && this.playerReady) {
-            try {
-              if (this.player.getPlayerState() !== 1) {
-                this.player.playVideo();
-              }
-            } catch {
-              // Ignore if browser blocks background iframe playback
-            }
-          }
-        }, 200);
-      } else if (document.visibilityState === 'visible') {
-        try {
-          if (this.player.getPlayerState() !== 1) {
-            this.player.playVideo();
-          }
-        } catch {
-          // Ignore transient player state errors
-        }
+      if (document.hidden) {
+        this.player.pauseVideo();
+      } else if (this.player.getPlayerState() !== 1) {
+        this.player.playVideo();
       }
     });
   }
@@ -183,12 +167,12 @@ class YouTubePlayerBridge {
     return new Promise<YTPlayerInstance>((resolve) => {
       const hostEl = this.container!;
       this.player = new YT.Player(hostEl, {
-        height: '1',
-        width: '1',
+        height: '100%',
+        width: '100%',
         videoId: initialVideoId,
         playerVars: {
-          autoplay: 1,
-          controls: 0,
+          autoplay: 0,
+          controls: 1,
           rel: 0,
           playsinline: 1,
         },
@@ -206,6 +190,11 @@ class YouTubePlayerBridge {
           onStateChange: (ev) => {
             // YT.PlayerState: 0=ENDED, 1=PLAYING, 2=PAUSED, 3=BUFFERING
             if (ev.data === 1) {
+              if (typeof document !== 'undefined' && document.hidden) {
+                this.player?.pauseVideo();
+                return;
+              }
+              this.shouldKeepPlaying = true;
               if (this.pendingSeekMs > 0 && this.player && this.playerReady) {
                 const targetMs = this.pendingSeekMs;
                 this.pendingSeekMs = 0;
@@ -213,18 +202,7 @@ class YouTubePlayerBridge {
               }
               this.callbacks.onStateChange?.(true, false);
             } else if (ev.data === 2) {
-              if (this.shouldKeepPlaying && typeof document !== 'undefined' && document.hidden) {
-                window.setTimeout(() => {
-                  if (this.shouldKeepPlaying && this.player && this.playerReady) {
-                    try {
-                      this.player.playVideo();
-                    } catch {
-                      // Ignore
-                    }
-                  }
-                }, 150);
-                return;
-              }
+              if (typeof document !== 'undefined' && !document.hidden) this.shouldKeepPlaying = false;
               this.callbacks.onStateChange?.(false, false);
             } else if (ev.data === 3) {
               this.callbacks.onStateChange?.(true, true);

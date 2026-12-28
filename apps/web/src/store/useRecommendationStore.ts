@@ -20,8 +20,7 @@ import { useLocalMusicStore } from './useLocalMusicStore';
 import { playbackController } from './usePlayerShellStore';
 import { streamingApiClient } from './useStreamingStore';
 import { catalogService } from '../services/catalogService';
-import { classifyTrackLanguage, filterTracksByLanguage } from '../services/languageClassifier';
-import { isNativeMobileRuntime } from '../services/nativeAudioBridge';
+import { isRelaxMusicSource, classifyTrackLanguage, filterTracksByLanguage } from '../services/languageClassifier';
 
 const PROFILE_KEY = 'relax.recommendation.profile.v1';
 const AUTOPLAY_KEY = 'relax.recommendation.autoplay.v1';
@@ -156,7 +155,8 @@ function loadCachedRecommendations(profileId: string): Track[] | null {
     if (!Array.isArray(parsed.tracks) || Date.now() - parsed.cachedAt > RECOMMENDATION_CACHE_TTL_MS) {
       return null;
     }
-    return parsed.tracks;
+    const permitted = parsed.tracks.filter(isRelaxMusicSource);
+    return permitted.length ? permitted : null;
   } catch {
     return null;
   }
@@ -324,7 +324,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     const rawPool = Array.from(poolMap.values());
     // Apply strict language filtering and unwanted-provider removal BEFORE ranking
     const pool = filterTracksByLanguage(
-      rawPool,
+      rawPool.filter(isRelaxMusicSource),
       preferredLanguages,
       strictLanguageFiltering,
       profile.dislikedTrackIds,
@@ -387,7 +387,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
         preferredGenres: get().preferredGenres,
         strictLanguageFiltering: get().strictLanguageFiltering,
         targetSize: 50,
-        requireBackgroundCapable: isNativeMobileRuntime(),
+        requireBackgroundCapable: false,
       },
     );
 
@@ -399,7 +399,7 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     const discoveryPool = useDiscoveryStore
       .getState()
       .homeSections.flatMap((s) => s.tracks);
-    const pool = [...localPool, ...discoveryPool];
+    const pool = [...localPool, ...discoveryPool].filter(isRelaxMusicSource);
     return mixGenerator.generateSimilarTracks(seed, pool, get().profile, limit);
   },
 

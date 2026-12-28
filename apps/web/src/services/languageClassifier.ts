@@ -60,14 +60,14 @@ const KEYWORD_MAP: Array<{ lang: string; regex: RegExp }> = [
   { lang: 'English', regex: /\b(english)\b/i },
 ];
 
-const UNWANTED_PROVIDERS = new Set(['audius', 'internet_archive']);
+export function isRelaxMusicSource(track: Track): boolean {
+  if (track.sourceType === 'local') return true;
+  if (track.sourceType === 'offline_licensed') return !['spotify', 'audius', 'internet_archive'].includes(track.providerId ?? '');
+  return track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe';
+}
 
 export function isEligibleRecommendationTrack(track: Track): boolean {
-  if (!track.isPlayable) return false;
-  if (track.providerId && UNWANTED_PROVIDERS.has(track.providerId.toLowerCase())) {
-    return false;
-  }
-  return true;
+  return track.isPlayable && isRelaxMusicSource(track);
 }
 
 export function classifyTrackLanguage(track: Track): LanguageClassification {

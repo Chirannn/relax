@@ -15,6 +15,7 @@ fs.mkdirSync(xmlDir, { recursive: true });
 for (const file of [
   'RelaxMediaService.java',
   'RelaxAudioPlugin.java',
+  'RelaxBubble.java',
   'RelaxUpdaterPlugin.java',
   'RelaxGoogleAuthPlugin.java',
 ]) {
@@ -63,6 +64,7 @@ const perms = [
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'android.permission.WAKE_LOCK',
+  'android.permission.SYSTEM_ALERT_WINDOW',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.REQUEST_INSTALL_PACKAGES',
 ];

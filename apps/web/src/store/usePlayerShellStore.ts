@@ -1,3 +1,4 @@
+import { isRelaxMusicSource } from '../services/languageClassifier';
 import { create } from 'zustand';
 import { Html5AudioAdapter } from '@relax/audio-engine';
 import { PlaybackController } from '@relax/player-core';
@@ -498,10 +499,15 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     lastRoutingReason: null,
 
     selectTrack: (track) => {
+      if (track.sourceType === 'stream' && !isRelaxMusicSource(track)) {
+        set({ statusNotice: 'This saved source is unavailable. Search YouTube or choose a local file.' });
+        return;
+      }
       void import('./useRecommendationStore')
         .then((m) => m?.useRecommendationStore?.getState?.().recordTrackPlay(track))
         .catch(() => {});
       if (isYouTubeTrack(track)) {
+        set({ isFullPlayerOpen: false });
         void stopNativeBridge();
         playbackController.engine.pause();
         recordPlaybackDiagnostic({
@@ -600,22 +606,11 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
 
     playShuffledMix: (tracks) => {
       const state = get();
-      const requireBg = isNativeMobileRuntime();
       const shuffled = buildIntelligentMixQueue(
-        tracks,
-        state.currentTrack?.id ?? null,
-        lastMixStartTrackId,
-        requireBg,
+        tracks.filter(isRelaxMusicSource), state.currentTrack?.id ?? null, lastMixStartTrackId, false,
       );
-      if (shuffled.length === 0) {
-        set({
-          statusNotice: requireBg
-            ? 'No background-capable tracks are available in Daily Mix yet. Import local MP3s or search Audius/Internet Archive.'
-            : 'No playable tracks are currently available in Daily Mix.',
-          lastRoutingReason: requireBg
-            ? 'Daily Mix excluded foreground-only YouTube tracks on Android'
-            : 'No playable tracks in Daily Mix',
-        });
+      if (!shuffled.length) {
+        set({ statusNotice: 'No playable tracks for this source yet.' });
         return;
       }
       lastMixStartTrackId = shuffled[0].id;
@@ -629,12 +624,23 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
     },
 
     playCollection: (tracks, startIndex = 0) => {
+      const supported = (track: Track) => track.sourceType !== 'stream' || isRelaxMusicSource(track);
+      if (tracks.some((track) => !supported(track))) {
+        const requested = tracks[startIndex] ?? tracks[0];
+        if (!requested || !supported(requested)) {
+          set({ statusNotice: 'This saved source is unavailable. Choose YouTube or a local file.' });
+          return;
+        }
+        tracks = tracks.filter(supported);
+        startIndex = tracks.indexOf(requested);
+      }
       const target = tracks[startIndex] ?? tracks[0];
       if (!target) return;
       void import('./useRecommendationStore')
         .then((m) => m?.useRecommendationStore?.getState?.().recordTrackPlay(target))
         .catch(() => {});
       if (isYouTubeTrack(target)) {
+        set({ isFullPlayerOpen: false });
         void stopNativeBridge();
         playbackController.engine.pause();
         const entry = playbackController.queue.playCollection(tracks, startIndex);
@@ -1021,7 +1027,7 @@ export const usePlayerShellStore = create<PlayerShellStore>((set, get) => {
       }
     },
 
-    setFullPlayerOpen: (open) => set({ isFullPlayerOpen: open }),
+    setFullPlayerOpen: (open) => set({ isFullPlayerOpen: open && !isYouTubeTrack(get().currentTrack) }),
     setQueueOpen: (open) => set({ isQueueOpen: open }),
     clearStatusNotice: () => set({ statusNotice: null }),
     persistSnapshotNow,

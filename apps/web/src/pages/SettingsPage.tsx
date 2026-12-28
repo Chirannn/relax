@@ -15,7 +15,6 @@ import { AppUpdatesSection } from '../components/settings/AppUpdatesSection';
 import { AudioSettingsSection } from '../components/audio/AudioSettingsSection';
 import { BackgroundPlaybackSection } from '../components/settings/BackgroundPlaybackSection';
 import { usePlatformStore } from '../store/usePlatformStore';
-import { useSpotifyStore } from '../store/useSpotifyStore';
 
 const SETTINGS_SECTIONS = [
   { id: 'account', label: 'Account', summary: 'Profile, email, connected accounts, and logout.' },
@@ -64,28 +63,16 @@ export function SettingsPage() {
     setPauseOnHeadphoneDisconnect,
   } = usePlatformStore();
   const {
-    status: spotifyStatus,
-    refreshStatus: refreshSpotifyStatus,
-    startOAuthLogin: startSpotifyOAuth,
-    disconnectAccount: disconnectSpotify,
-  } = useSpotifyStore();
-
-  useEffect(() => {
-    void refreshSpotifyStatus();
-  }, [refreshSpotifyStatus]);
-  const {
     providers,
     providersError,
     loadingProviders,
     preferredQuality,
     dataSaver,
-    fallbackEnabled,
     fetchProviders,
     toggleProvider,
     checkHealth,
     setPreferredQuality,
     setDataSaver,
-    setFallbackEnabled,
     clearCache,
   } = useStreamingStore();
 
@@ -309,11 +296,6 @@ export function SettingsPage() {
                         />
                         <div className="flex flex-col justify-end gap-2">
                           <Toggle checked={dataSaver} onChange={setDataSaver} label="Data Saver mode" />
-                          <Toggle
-                            checked={fallbackEnabled}
-                            onChange={setFallbackEnabled}
-                            label="Allow verified provider fallback"
-                          />
                         </div>
                       </div>
 
@@ -328,41 +310,7 @@ export function SettingsPage() {
                           {loadingProviders ? 'Refreshing…' : 'Refresh providers'}
                         </Button>
                         {providersError && <p className="text-xs text-relax-text-muted">{providersError}</p>}
-                        <div className="border border-relax-border p-3 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <span className="font-medium text-relax-text">Spotify Account (OAuth 2.0 PKCE)</span>
-                              <p className="text-xs text-relax-text-secondary mt-0.5">
-                                {spotifyStatus?.oauthConnected
-                                  ? `Connected (${spotifyStatus.displayName ?? 'Spotify User'} · Tier: ${spotifyStatus.subscriptionTier})`
-                                  : spotifyStatus?.clientIdConfigured
-                                    ? 'Client ID configured. Connect your Spotify account for personalized playlists, followed releases, and Premium Web Playback.'
-                                    : 'Set SPOTIFY_CLIENT_ID on the backend to enable Spotify OAuth 2.0 PKCE and dynamic catalog expansion.'}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              {spotifyStatus?.oauthConnected ? (
-                                <Button variant="outline" size="sm" onClick={() => void disconnectSpotify()}>
-                                  Disconnect
-                                </Button>
-                              ) : (
-                                <Button
-                                  variant="primary"
-                                  size="sm"
-                                  disabled={!spotifyStatus?.clientIdConfigured}
-                                  onClick={() => {
-                                    void startSpotifyOAuth().then((url) => {
-                                      if (url) window.location.assign(url);
-                                    });
-                                  }}
-                                >
-                                  Connect Spotify
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        {providers.map((p) => (
+                        {providers.filter((p) => p.id === 'youtube').map((p) => (
                           <div
                             key={p.id}
                             className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-relax-border p-3"

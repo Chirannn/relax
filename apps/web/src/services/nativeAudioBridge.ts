@@ -35,6 +35,8 @@ interface PluginListenerHandle {
 }
 
 export interface NativeBackgroundCapabilities {
+  bubbleEnabled?: boolean;
+  bubbleAllowed?: boolean;
   sdkInt: number;
   manufacturer: string;
   brand: string;
@@ -63,6 +65,7 @@ export interface NativeNotificationPermissionResult extends NativeBackgroundCapa
 }
 
 interface RelaxAudioPluginInterface {
+  setFloatingShortcut?(options: { enabled: boolean }): Promise<void>;
   play(opts: {
     trackId?: string;
     url: string;

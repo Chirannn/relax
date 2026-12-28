@@ -42,8 +42,9 @@ export const catalogService = {
     query: string,
     signal?: AbortSignal,
     sourceFilter: 'all' | 'local' | 'online' = 'all',
-    providerId?: string
+    providerId = 'youtube'
   ): Promise<SearchResponse> {
+    if (providerId !== 'youtube') throw new Error('Only YouTube is available online.');
     const parsed = parseSearchQuery(query);
     await localMusicService.init();
     const allLocal = localMusicService.getAllTracks().map((r) => toSharedTrack(r));
@@ -61,18 +62,17 @@ export const catalogService = {
     if (shouldQueryOnline) {
       try {
         const online = await apiClient.searchStreaming(parsed.freeText || query, {
-          limit: 15, signal, ...(providerId ? { providerId } : {}),
+          limit: 15, signal, providerId,
         });
-        if (providerId && online.failedProviders.includes(providerId)) {
+        if (sourceFilter === 'online' && online.failedProviders?.includes(providerId)) {
           throw new Error('This provider could not complete your search. Try again or choose another source.');
         }
-        onlineTracks = providerId
-          ? online.tracks.filter((track) => track.providerId === providerId)
-          : online.tracks;
+        onlineTracks = online.tracks.filter((track) =>
+          track.providerId === 'youtube' || track.audioFormat === 'youtube_iframe');
         failedProviders = online.failedProviders;
         onlineReachable = true;
       } catch (error) {
-        if (providerId) throw error;
+        if (sourceFilter === 'online') throw error;
         onlineReachable = false;
       }
     }

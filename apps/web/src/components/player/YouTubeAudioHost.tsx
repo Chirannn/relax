@@ -1,7 +1,11 @@
+import { usePlayerShellStore } from '../../store/usePlayerShellStore';
 import { useEffect, useRef } from 'react';
 import { youtubePlayerBridge } from '../../services/youtubePlayerBridge';
 
 export function YouTubeAudioHost() {
+  const visible = usePlayerShellStore((state) =>
+    state.currentTrack?.providerId === 'youtube' || state.currentTrack?.audioFormat === 'youtube_iframe'
+  );
   const hostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -13,8 +17,9 @@ export function YouTubeAudioHost() {
 
   return (
     <div
-      aria-hidden="true"
-      className="fixed bottom-0 right-0 h-0.5 w-0.5 overflow-hidden opacity-[0.01] pointer-events-none"
+      hidden={!visible}
+      aria-label="YouTube player"
+      className="mx-auto w-full max-w-lg shrink-0 aspect-video min-h-[200px] max-h-[288px] bg-black"
     >
       <div ref={hostRef} />
     </div>
